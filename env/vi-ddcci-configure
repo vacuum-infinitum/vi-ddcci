@@ -1,0 +1,16 @@
+#!/bin/bash
+
+(command -v vi-ddcci > /dev/null) || {
+  echo "Error: vi-ddcci not found." >& 2
+  exit 1
+}
+
+vi-ddcci --i2c-setup
+
+[ -d /dev/bus/ddcci ] || {
+  echo "Error: no ddcci character devices were created" >& 2
+  exit 1
+}
+
+chown -R root:i2c /dev/bus/ddcci
+chmod 660 /dev/bus/ddcci/*/display
