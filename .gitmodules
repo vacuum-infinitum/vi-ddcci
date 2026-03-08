@@ -1,3 +1,6 @@
 [submodule "src/vi-log"]
 	path = src/vi-log
 	url = git@gitlab.com:vacuum-infinitum/vi-log.git
+[submodule "src/vi-lib"]
+	path = src/vi-lib
+	url = git@gitlab.com:vacuum-infinitum/vi-lib.git
