@@ -1,8 +1,8 @@
-#include <stdio.h>
+#include <vi-log/vi-log.h>
 
 int
 main(int argc, char **argv)
 {
-  printf("template\n");
+  vi_log_inf("template: %d", argc);
   return 0;
 }
