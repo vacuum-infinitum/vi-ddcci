@@ -1,0 +1,15 @@
+{
+  "makefile.configurations": [
+    {
+      "name": "Release",
+      "makeArgs": [
+        "NDEBUG=1"
+      ]
+    },
+    {
+      "name": "Debug",
+      "makeArgs": [
+      ]
+    }
+  ],
+}

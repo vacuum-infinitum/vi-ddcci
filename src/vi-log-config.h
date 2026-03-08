@@ -1,0 +1,12 @@
+#ifndef __VI_LOG_CONFIG_H
+#define __VI_LOG_CONFIG_H
+
+#include "vi-log/vi-log-common.h"
+
+#define VI_LOG_INITFINI_ARRAY 1
+
+#define VI_LOG_AGENT_STDERR 1
+#define VI_LOG_AGENT_STDERR_FORMAT \
+  VI_LOG_FMTARR_LINE(VI_LOG_FMTSYM_MESSAGE_CONTENT)
+
+#endif//__VI_LOG_CONFIG_H
