@@ -1,0 +1,151 @@
+#include "app/args.h"
+#include "app/cache.h"
+#include "app/report.h"
+#include "app/processor.h"
+#include "app/processor_struct.h"
+
+#include <vi-lib/containers/list.h>
+#include <vi-log/vi-log.h>
+
+#include <pthread.h>
+#include <sched.h>
+
+static size_t
+cpu_count()
+{
+  cpu_set_t set;
+  size_t    count;
+  int       rc;
+
+  if (sched_getaffinity(0, size_of(set), &set) == -1)
+    return 1;
+
+#ifdef CPU_COUNT
+  count = (size_t)(CPU_COUNT(&set));
+#else
+  count = 0;
+  for (size_t i = 0; i < CPU_SETSIZE; ++i)
+    if (CPU_ISSET(i, &set))
+      ++count;
+#endif
+
+  return count;
+}
+
+struct worker_entry {
+  struct processor proc;
+  list_node;
+};
+
+struct worker {
+  struct reporter           *rp;
+  list(struct worker_entry)  batch;
+  pthread_t                  tid;
+  bool                       talive;
+  list_node;
+};
+
+static void *
+worker_routine(void *arg)
+{
+  struct worker       *worker = arg;
+  struct worker_entry *entry;
+
+  list_for_each(next, entry, &worker->batch) {
+    processor_exec(&entry->proc);
+    processor_fini(&entry->proc);
+  }
+
+  return nullptr;
+}
+
+static void
+process()
+{
+  struct i2c_num_array const *nums          = arg__dev_nums();
+  size_t               const  n_nums        = array_size(nums);
+  size_t               const  n_jobs        = arg__jobs() ?: cpu_count();
+  size_t               const  n_workers_max = min(n_nums, n_jobs);
+
+  LogD("dev nums count:    %zu", n_nums);
+  LogD("jobs count:        %zu", n_jobs);
+  LogD("workers max count: %zu", n_workers_max);
+
+  if (n_workers_max == 1) {
+    LogD("sync process...");
+
+    for (size_t i = 0; i < n_nums; ++i) {
+      i2c_num          num = array_at(nums, i);
+      struct processor proc;
+
+      if (!processor_init(&proc, num, nullptr))
+        continue;
+
+      processor_exec(&proc);
+      processor_fini(&proc);
+    }
+  } else {
+    list(struct worker) workers = list_init(&workers);
+    struct worker      *worker;
+
+    LogD("async process...");
+
+    for (size_t i = 0, w = 0; i < n_nums; ++i) {
+      i2c_num          num = array_at(nums, i);
+      struct processor proc;
+
+      if (!processor_init(&proc, num, nullptr))
+        continue;
+
+      if (w < n_workers_max) {
+        worker     = malloc_of(*worker);
+        worker->rp = reporter_acquire();
+        list_ctor(&worker->batch);
+        list_insert_prev(&workers, worker);
+        ++w;
+      } else {
+        if (list_entry_get_is_head(next, &workers, worker))
+          worker = list_first(&workers);
+        else
+          worker = list_entry_next(&workers, worker);
+      }
+
+      proc.rp = worker->rp;
+      list_emplace_prev(&worker->batch, .proc = proc);
+    }
+
+    list_for_each_next(worker, &workers) {
+      worker->talive = true;
+      if (pthread_create(&worker->tid, nullptr, worker_routine, worker) < 0) {
+        worker->talive = false;
+        continue;
+      }
+    }
+
+    list_for_each_prev(worker, &workers) {
+      if (!worker->talive)
+        continue;
+
+      pthread_join(worker->tid, nullptr);
+      worker->talive = false;
+    }
+
+    list_dtor(&workers);
+  }
+}
+
+int
+main(int argc, char **argv)
+{
+  args_init(argc, argv);
+  cache_init(arg__cache_prefix());
+  report_init(stdout);
+
+  process();
+  report_flush();
+
+  report_fini();
+  cache_fini();
+  args_fini();
+  return 0;
+}

@@ -3,10 +3,30 @@
 
 #include "vi-log/vi-log-common.h"
 
-#define VI_LOG_INITFINI_ARRAY 1
+#ifdef NDEBUG
+# define VI_LOG_CFG_LEVEL       0
+# define VI_LOG_CFG_LEVEL_LIMIT 0
+#endif
 
-#define VI_LOG_AGENT_STDERR 1
-#define VI_LOG_AGENT_STDERR_FORMAT \
-  VI_LOG_FMTARR_LINE(VI_LOG_FMTSYM_MESSAGE_CONTENT)
+#define VI_LOG_CFG_AGENT_STDERR 1
+#define VI_LOG_CFG_AGENT_STDERR_FORMAT \
+  LOG_FMTARR_LINE(                     \
+    LOG_FMTSYM_MESSAGE_LEVEL_STR,      \
+    ' ',                               \
+    '[',                               \
+    LOG_FMTSYM_SOURCE_FILE_NAME,       \
+    ':',                               \
+    LOG_FMTSYM_SOURCE_FILE_LINE,       \
+    ']',                               \
+    ' ',                               \
+    LOG_FMTSYM_SOURCE_FUNCTION_NAME,   \
+    ':',                               \
+    ' ',                               \
+    LOG_FMTSYM_MESSAGE_CONTENT         \
+  )
 
-#endif//__VI_LOG_CONFIG_H
+#define VI_LOG_CFG_INITFINI_ARRAY 1
+
+#define VI_LOG_CFG_MISC 1
+
+#endif // __VI_LOG_CONFIG_H

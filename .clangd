@@ -1,0 +1,13 @@
+CompileFlags:
+  BuiltinHeaders: QueryDriver
+
+Completion:
+  HeaderInsertion: Never
+
+Diagnostics:
+  UnusedIncludes: None
+  ClangTidy:
+    Remove: [
+      # I know what I'm doing, trust me bro
+      bugprone-sizeof-expression 
+    ]

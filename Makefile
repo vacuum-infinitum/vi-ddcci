@@ -1,46 +1,58 @@
 include mk/wildcard-rec.mk
 
-CC = clang
+CC := clang
 CFLAGS ?=
 LDLIBS ?=
+BUILDDIR = .build
+TARGETDIR =
+
+CFLAGS += -std=gnu17 -fmacro-backtrace-limit=0
 
 ifeq ($(NDEBUG),1)
   CFLAGS += -O2 -DNDEBUG
+  TARGETDIR = release
 else
-  CFLAGS += -O2 -g -ggdb -gdwarf
+  CFLAGS += -O0 -g -ggdb
+  TARGETDIR = debug
 endif
 
-CFLAGS += -Wall -Wextra -Werror -Wno-unused
-ifeq ($(CC),clang)
-  CFLAGS += -Wno-unused-parameter
-endif
+CFLAGS += --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/11
+CFLAGS += -Wall -Wextra -Wno-unused -Wno-unused-parameter
+CFLAGS += -Werror
 
-TARGET ?= main
-OUTDIR := .build
+TARGET ?= vi-ddcci
+OUTDIR  = $(BUILDDIR)/$(TARGETDIR)
 SRCDIR := src
 
-OBJECTS = $(OUTDIR)/$(TARGET).o
-OBJECTS += $(patsubst %.c,$(OUTDIR)/%.o,$(call wildcard-rec,$(SRCDIR)/**.c))
-HEADERS += $(call wildcard-rec,$(SRCDIR)/**.h)
+OBJS  = $(OUTDIR)/$(TARGET).o
+OBJS += $(patsubst %.c,$(OUTDIR)/%.o,$(call wildcard-rec,$(SRCDIR)/**.c))
+DEPS  = $(patsubst %.o,%.d,$(OBJS))
 
 CFLAGS += -I$(SRCDIR)
+CFLAGS += -D_GNU_SOURCE -D_DEFAULT_SOURCE
+CFLAGS += -MMD -MP
 
-$(OUTDIR)/%.o: %.c $(HEADERS)
+$(OUTDIR)/%.o: %.c
 	@mkdir -p "${@D}"
 	$(CC) -o $@ -c $< $(CFLAGS)
 
-$(OUTDIR)/$(TARGET): $(OBJECTS)
+$(OUTDIR)/$(TARGET): $(OBJS)
 	@mkdir -p "${@D}"
-	$(CC) -o $@ $(OBJECTS) $(CFLAGS) $(LDLIBS)
+	$(CC) -o $@ $(OBJS) $(CFLAGS) $(LDLIBS)
 
-.PRECIOUS: $(OUTDIR)/$(TARGET) $(OBJECTS)
+.PRECIOUS: $(OUTDIR)/$(TARGET) $(OBJS)
 
-.PHONY: build clean rebuild all run
+.PHONY: build clean distclean rebuild all run
 
 build: $(OUTDIR)/$(TARGET)
 
 clean:
-	rm -rf $(OUTDIR)
+	rm -r $(OUTDIR)/*
+	rmdir $(OUTDIR)
+
+distclean:
+	rm -r $(BUILDDIR)/*
+	rmdir $(BUILDDIR)
 
 rebuild: clean build
 
@@ -48,3 +60,5 @@ all: build
 
 run: build
 	@./$(OUTDIR)/$(TARGET)
+
+-include $(DEPS)

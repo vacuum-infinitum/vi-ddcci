@@ -12,4 +12,14 @@
       ]
     }
   ],
+  "makefile.configureOnEdit": true,
+  "makefile.configureOnOpen": true,
+  "makefile.configureAfterCommand": true,
+  "makefile.compileCommandsPath": "${workspaceFolder}/.build/compile_commands.json",
+  "clangd.arguments": [
+    "--compile-commands-dir=${workspaceFolder}/.build",
+    "--query-driver=/usr/bin/clang",
+    "--background-index",
+    "--header-insertion=never"
+  ],
 }
