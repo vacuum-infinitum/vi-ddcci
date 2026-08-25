@@ -182,7 +182,7 @@ ddcci_dev_read(struct ddcci_dev *dev, ddc_addr dst, ddc_addr src,
     return -EBADMSG;
   }
   if (msg_size < size)
-    dev_logw(dev, "message size mismatch: %u < %zu",
+    dev_logi(dev, "message size mismatch: %u < %zu",
              msg_size, size);
 
   chk_size = DDCCI_IO_PFX_SIZE + msg_size;
@@ -268,37 +268,44 @@ ddcci_dev_cmd__capabilities(struct ddcci_dev         *dev,
   char               *data, *temp;
   int                 rc;
 
-  req.cmd = DDCCI_CMD_REQ_capabilities;
+  req.cmd       = DDCCI_CMD_REQ_capabilities;
   req.offset[0] =
   req.offset[1] = 0;
 
   nmsg = 0;
   size = 0;
-  temp = data = malloc(DDCCI_CAPS_SIZE_MAX);
+  temp = data = malloc(DDCCI_CAPS_SIZE_MAX + 1);
 
   do {
     rc = ddcci_dev_write(dev, DDC_ADDR_CI_DISPLAY, DDC_ADDR_CI_HOST,
                          true, &req, size_of(req));
-    if (rc < 0)
+    if (rc < 0) {
+      dev_log_errno(dev, "ddcci_dev_write failure", -rc);
       break;
+    }
 
     msleep(42);
 
     rc = ddcci_dev_read(dev, DDC_ADDR_CI_DISPLAY, DDC_ADDR_CI_DISPLAY,
                         true, &rsp, size_of(rsp));
-    if (rc < 0)
+    if (rc < 0) {
+      dev_log_errno(dev, "ddcci_dev_read failure", -rc);
       break;
+    }
 
     if ((size_t)(rc) < size_of(rsp.header)) {
+      dev_loge(dev, "invalid read: missing header");
       rc = -EIO;
       break;
     }
     if (rsp.cmd != DDCCI_CMD_RSP_capabilities) {
+      dev_loge(dev, "invalid read: response command mismatch");
       rc = -EIO;
       break;
     }
     if (req.offset[0] != rsp.offset[0]
      || req.offset[1] != rsp.offset[1]) {
+      dev_loge(dev, "invalid read: response offset mismatch");
       rc = -EIO;
       break;
     }
@@ -315,16 +322,26 @@ ddcci_dev_cmd__capabilities(struct ddcci_dev         *dev,
     req.offset[0] = (u8)((size & 0xff00) >> 8);
     req.offset[1] = (u8)((size & 0x00ff) >> 0);
 
+    if (nmsg >= DDCCI_CAPS_NMSG_MAX) {
+      dev_loge(dev, "command failure: messages limit reached");
+      break;
+    }
+
     msleep(42);
-  } while (nmsg < DDCCI_CAPS_NMSG_MAX);
+  } while (true);
 
   if (rc < 0) {
     free(data);
     return rc;
   }
 
-  data[size - 1] = '\0';
-  caps_string->data = realloc(data, size);
+  if (data[size - 1] != '\0') {
+    data[size]  = '\0';
+    size       += 1;
+    dev_logi(dev, "capabilities string size artificially extended for null byte");
+  }
+
+  caps_string->data = data;
   caps_string->size = size;
   return 0;
 }
