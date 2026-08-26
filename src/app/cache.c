@@ -110,8 +110,7 @@ entry_check_base_edid_md(struct entry *entry,
   fd = open(path, O_RDONLY);
   if (fd < 0) {
     rc = -errno;
-    LogErrno("<%u> failed to open %s property", -rc,
-                entry->num, prop);
+    LogErrno("<%u> failed to open %s property", -rc, entry->num, prop);
     goto __setfree_path;
   }
 
@@ -161,8 +160,7 @@ entry_store_base_edid_md(struct entry *entry,
   fd = open(path, O_CREAT|O_WRONLY|O_TRUNC, 0664);
   if (fd < 0) {
     rc = -errno;
-    LogErrno("<%u> failed to open %s property", -rc,
-                  entry->num, prop);
+    LogErrno("<%u> failed to open %s property", -rc, entry->num, prop);
     goto __setfree_path;
   }
 
@@ -197,16 +195,14 @@ entry_load_capabilities(struct entry *entry,
   fd = open(path, O_RDONLY);
   if (fd < 0) {
     rc = -errno;
-    LogErrno("<%u> failed to open %s property", -rc,
-                entry->num, prop);
+    LogErrno("<%u> failed to open %s property", -rc, entry->num, prop);
     goto __setfree_path;
   }
 
   read_size = read_all(fd, &read_data);
   if (read_size < 0) {
     rc = read_size;
-    LogErrno("<%u> failed to read %s property", -rc,
-                 entry->num, prop);
+    LogErrno("<%u> failed to read %s property", -rc, entry->num, prop);
     goto __close_fd;
   }
 
@@ -237,8 +233,7 @@ entry_store_capabilities(struct entry *entry, struct string_view caps)
   fd = open(path, O_CREAT|O_WRONLY|O_TRUNC, 0664);
   if (fd < 0) {
     rc = -errno;
-    LogErrno("<%u> failed to open %s property", -rc,
-                  entry->num, prop);
+    LogErrno("<%u> failed to open %s property", -rc, entry->num, prop);
     goto __setfree_path;
   }
 

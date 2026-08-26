@@ -45,11 +45,14 @@ ddcci_dev_cmd__capabilities(struct ddcci_dev         *dev,
                             struct ddcci_caps_string *caps_string);
 
 int
-ddcci_dev_cmd__get_vcp_feature(struct ddcci_dev *dev, ddcci_vcp_op_code code,
-                               u16 *current, u16 *maximum);
+ddcci_dev_cmd__get_vcp_feature(struct ddcci_dev  *dev,
+                               ddcci_vcp_op_code  code,
+                               u16               *current,
+                               u16               *maximum);
 
 int
-ddcci_dev_cmd__set_vcp_feature(struct ddcci_dev *dev, ddcci_vcp_op_code code,
-                               u16 value);
+ddcci_dev_cmd__set_vcp_feature(struct ddcci_dev  *dev,
+                               ddcci_vcp_op_code  code,
+                               u16                value);
 
 #endif // __DDC_CI__DEV_H

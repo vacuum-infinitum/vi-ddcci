@@ -462,7 +462,7 @@ args_init(int argc, char **argv)
   };
 
   array_ctor_capped(&__dev_nums, 8);
-  array_ctor_capped(&__cmd_vcp, 8);
+  array_ctor_capped(&__cmd_vcp,  8);
 
   argp_parse(&argp, argc, argv, 0, 0, nullptr);
   args_debug(0);

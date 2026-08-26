@@ -85,8 +85,8 @@ ddcci_dev_consume_caps_string(struct ddcci_dev         *dev,
 }
 
 void
-ddcci_dev_caps_get_identified(struct ddcci_dev const *dev,
-                              struct ddcci_caps_identified *caps_identified)
+ddcci_dev_caps_get_identified(struct ddcci_dev             const *dev,
+                              struct ddcci_caps_identified       *caps_identified)
 {
   ddcci_caps_get_identified(&dev->caps, caps_identified);
 }
@@ -362,8 +362,10 @@ typedef struct {
 } __get_vcp_feature_rsp;
 
 int
-ddcci_dev_cmd__get_vcp_feature(struct ddcci_dev *dev, ddcci_vcp_op_code code,
-                               u16 *current, u16 *maximum)
+ddcci_dev_cmd__get_vcp_feature(struct ddcci_dev  *dev,
+                               ddcci_vcp_op_code  code,
+                               u16               *current,
+                               u16               *maximum)
 {
   __get_vcp_feature_req req;
   __get_vcp_feature_rsp rsp;
@@ -406,8 +408,9 @@ typedef struct {
 } __set_vcp_req;
 
 int
-ddcci_dev_cmd__set_vcp_feature(struct ddcci_dev *dev, ddcci_vcp_op_code code,
-                               u16 value)
+ddcci_dev_cmd__set_vcp_feature(struct ddcci_dev  *dev,
+                               ddcci_vcp_op_code  code,
+                               u16                value)
 {
   __set_vcp_req req;
   int           rc;
