@@ -25,7 +25,7 @@ ddcci_caps_find_by_id(struct ddcci_caps const *caps, ddcci_caps_entry_id id);
   ddcci_caps_find_by_id((caps), DDCCI_CAPS_ENTRY_##tag_name)
 
 void
-ddcci_caps_get_identified(struct ddcci_caps const *caps,
-                          struct ddcci_caps_identified *identified);
+ddcci_caps_get_identified(struct ddcci_caps            const *caps,
+                          struct ddcci_caps_identified       *identified);
 
 #endif // __DDC_CI__CAPS_H
