@@ -61,10 +61,10 @@ ddcci_caps_self_parse(struct ddcci_caps *caps)
     val_b = it;
     depth = 1;
     for (; it != it_e; ++it) {
-           if (*it == '(') ++depth;
-      else if (*it == ')') --depth;
-
-           if (depth == 0)   break;
+      if (*it == '(') ++depth;
+      else
+      if (*it == ')') --depth;
+      if (depth == 0)   break;
     }
     if (depth != 0)
       goto err;

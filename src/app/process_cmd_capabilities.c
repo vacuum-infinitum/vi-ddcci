@@ -82,8 +82,7 @@ process_cmd_capabilities(struct processor *proc)
     report_node(rp_tree, "%.*s", sv_pr_arg(&sv));
     report_consume_tree(rp, rp_tree, &__not_verbose_rpts);
   } else {
-    struct ddcci_caps_identified  identified;
-    struct reporter_node         *rp_vcp;
+    struct ddcci_caps_identified identified;
 
     ddcci_dev_caps_get_identified(dev, &identified);
 

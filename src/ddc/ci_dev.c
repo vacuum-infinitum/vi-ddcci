@@ -413,7 +413,6 @@ ddcci_dev_cmd__set_vcp_feature(struct ddcci_dev  *dev,
                                u16                value)
 {
   __set_vcp_req req;
-  int           rc;
 
   req.cmd      = DDCCI_CMD_REQ_set_vcp_feature;
   req.vcp      = code;

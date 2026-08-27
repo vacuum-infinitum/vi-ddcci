@@ -85,8 +85,11 @@ edid_base_parse_version(struct edid_base const *edid)
 {
   edid_base_version version;
 
+  __diag_push();
+  __diag_ignore(all, "-Wformat-truncation");
   snprintf(version.str, size_of(version.str),
-           "%u.%u", edid->version,edid->revision);
+           "%u.%u", edid->version, edid->revision);
+  __diag_pop();
 
   return version;
 }

@@ -15,7 +15,6 @@ cpu_count()
 {
   cpu_set_t set;
   size_t    count;
-  int       rc;
 
   if (sched_getaffinity(0, size_of(set), &set) == -1)
     return 1;
@@ -86,7 +85,7 @@ process()
     }
   } else {
     list(struct worker) workers = list_init(&workers);
-    struct worker      *worker;
+    struct worker      *worker  = nullptr;
 
     LogD("async process...");
 

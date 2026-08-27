@@ -32,9 +32,6 @@ ddcci_cmd_lut_at(ddcci_cmd_code code)
 ddcci_cmd_code
 ddcci_cmd_lut_code_of(struct ddcci_cmd const *cmd)
 {
-  struct ddcci_cmd const *b = __lut;
-  struct ddcci_cmd const *e = __lut + count_of(__lut);
-
-  assert(b <= cmd && cmd < e);
-  return (ddcci_cmd_code)(cmd - b);
+  assert(__lut <= cmd && cmd < (__lut + count_of(__lut)));
+  return (ddcci_cmd_code)(cmd - __lut);
 }

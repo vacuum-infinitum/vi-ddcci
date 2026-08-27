@@ -76,6 +76,7 @@ arg__jobs()
   return __jobs;
 }
 
+#ifndef NDEBUG
 static inline char const *
 __cmd_code_s()
 {
@@ -87,52 +88,51 @@ __cmd_code_s()
   }
 }
 
-#ifndef NDEBUG
 static void
 args_debug(int x __unused)
 {
   int indent = 0;
 #define IndentEnter ++indent
 #define IndentLeave --indent
-#define logd(format, args...) \
+#define LogD_indent(format, args...) \
   LogD("%*s" format, (indent * 4), "", ##args)
 
   if (array_empty(&__dev_nums)) {
-    logd("i2c_devs: <empty>");
+    LogD_indent("i2c_devs: <empty>");
   } else {
-    logd("i2c_devs:");
+    LogD_indent("i2c_devs:");
     IndentEnter; {
       i2c_num *dev_num;
       array_for_each(dev_num, &__dev_nums) {
-        logd("/dev/i2c-%u", *dev_num);
+        LogD_indent("/dev/i2c-%u", *dev_num);
       }
     IndentLeave; }
   }
 
-  logd("cmd_code: %s", __cmd_code_s());
+  LogD_indent("cmd_code: %s", __cmd_code_s());
 
   if (array_empty(&__cmd_vcp)) {
-    logd("cmd_vcps: <empty>");
+    LogD_indent("cmd_vcps: <empty>");
   } else {
-    logd("cmd_vcps:");
+    LogD_indent("cmd_vcps:");
     IndentEnter; {
       struct cmd_vcp_op *op;
       array_for_each(op, &__cmd_vcp) {
         u16 *value;
         if ((value = opt_try_get(&op->set_value)))
-          logd("set 0x%02x to %u", op->code, *value);
+          LogD_indent("set 0x%02x to %u", op->code, *value);
         else
-          logd("get 0x%02x", op->code);
+          LogD_indent("get 0x%02x", op->code);
       }
     IndentLeave; }
   }
 
-  logd("verbose: %s", bool2s(__verbose));
-  logd("cache_prefix: \"%s\"", __cache_prefix ?: "<empty>");
+  LogD_indent("verbose: %s", bool2s(__verbose));
+  LogD_indent("cache_prefix: \"%s\"", __cache_prefix ?: "<empty>");
 
-#undef logd
-#undef indent_pop
-#undef indent_push
+#undef LogD_indent
+#undef IndentLeave
+#undef IndentEnter
 }
 #else
 #define args_debug(...) discard(__VA_ARGS__)
@@ -153,6 +153,8 @@ __dev_nums_fallback(struct argp_state *state)
 {
   char    dev_path[32] = {0};
   i2c_num dev_num;
+
+  discard(state);
 
   if (!array_empty(&__dev_nums))
     return;

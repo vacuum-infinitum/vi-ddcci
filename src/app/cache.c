@@ -56,11 +56,15 @@ entry_destroy(struct entry *entry)
 }
 
 static int
-entry_purge_node(char const *path, struct stat const *st,
-                 int flag, struct FTW *ftw)
+entry_purge_node(char        const *path,
+                 struct stat const *st,
+                 int                flag,
+                 struct FTW        *ftw)
 {
   char const *name = strrchr(path, '/');
   int         rc;
+
+  discard(st, flag, ftw);
 
   if (!name) {
     LogE("malformed entry path");
@@ -148,10 +152,11 @@ entry_store_base_edid_md(struct entry *entry,
 {
   char const * const prop = PROP_BASE_EDID_MD;
 
-  char   *path;
-  u8      hash[MD_DIGEST_SIZE];
-  char    hash_str[size_of(hash) * 2 + 1];
-  int     rc, fd;
+  char    *path;
+  u8       hash[MD_DIGEST_SIZE];
+  char     hash_str[size_of(hash) * 2 + 1];
+  int      rc, fd;
+  ssize_t  wrc;
 
   path = strfmt("%s/%s", entry->dir, prop);
   if (!path)
@@ -168,10 +173,16 @@ entry_store_base_edid_md(struct entry *entry,
   hexprint(size_of(hash), hash, hash_str);
   hash_str[size_of(hash_str) - 1] = '\n';
 
-  write(fd, hash_str, size_of(hash_str));
-  close(fd);
+  wrc = write(fd, hash_str, size_of(hash_str));
+  if (wrc < 0 || (size_t)(wrc) != size_of(hash_str)) {
+    rc = (wrc < 0) ? -errno : -EIO;
+    LogErrno("<%u> failed to write %s property", -rc, entry->num, prop);
+    goto __close_fd;
+  }
 
   rc = 0;
+__close_fd:
+  close(fd);
 __setfree_path:
   setfree(path);
   return rc;
@@ -223,8 +234,9 @@ entry_store_capabilities(struct entry *entry, struct string_view caps)
 {
   char const * const prop = PROP_CAPABILITIES;
 
-  char *path;
-  int   rc, fd;
+  char    *path;
+  int      rc, fd;
+  ssize_t  wrc;
 
   path = strfmt("%s/%s", entry->dir, prop);
   if (!path)
@@ -237,11 +249,22 @@ entry_store_capabilities(struct entry *entry, struct string_view caps)
     goto __setfree_path;
   }
 
-  write(fd, caps.data, caps.size);
-  write(fd, char2s('\n'), 1);
-  close(fd);
+  wrc = write(fd, caps.data, caps.size);
+  if (wrc < 0 || (size_t)(wrc) != caps.size) {
+    rc = (wrc < 0) ? -errno : -EIO;
+    LogErrno("<%u> failed to write %s property", -rc, entry->num, prop);
+    goto __close_fd;
+  }
+  wrc = write(fd, char2s('\n'), 1);
+  if (wrc < 0 || (size_t)(wrc) != 1) {
+    rc = (wrc < 0) ? -errno : -EIO;
+    LogErrno("<%u> failed to write %s property terminator", -rc, entry->num, prop);
+    goto __close_fd;
+  }
 
   rc = 0;
+__close_fd:
+  close(fd);
 __setfree_path:
   setfree(path);
   return rc;

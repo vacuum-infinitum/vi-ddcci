@@ -193,17 +193,14 @@ ddcci_vcp_op_lut_at(ddcci_vcp_op_code code)
 }
 
 ddcci_vcp_op_code
-ddcci_vcp_op_lut_code_of(struct ddcci_vcp_op const *op)
+ddcci_vcp_op_lut_code_of(struct ddcci_vcp_op const *vcp_op)
 {
-  struct ddcci_vcp_op const *b = __lut;
-  struct ddcci_vcp_op const *e = __lut + count_of(__lut);
-
-  assert(b <= op && op < e);
-  return (ddcci_vcp_op_code)(op - b);
+  assert(__lut <= vcp_op && vcp_op < (__lut + count_of(__lut)));
+  return (ddcci_vcp_op_code)(vcp_op - __lut);
 }
 
 bool
-ddcci_vcp_op_is_std(struct ddcci_vcp_op const *op)
+ddcci_vcp_op_is_std(struct ddcci_vcp_op const *vcp_op)
 {
-  return ddcci_vcp_op_code_is_std(ddcci_vcp_op_lut_code_of(op));
+  return ddcci_vcp_op_code_is_std(ddcci_vcp_op_lut_code_of(vcp_op));
 }
