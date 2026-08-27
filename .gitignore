@@ -1,7 +1,5 @@
-.cache/
 .build/
+build/
 
 .vscode/*
 !.vscode/settings.json
-
-compile_commands.json
