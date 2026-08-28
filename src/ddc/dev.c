@@ -11,10 +11,10 @@
 
 /* Detects display type: Non-DDC, DDC or E-DDC by trying to:
    - write 0x00 to 0xA0 (EDID address)
-       Essentialy trying to set Word Offset to 0x00 for
+       Essentially trying to set Word Offset to 0x00 for
        the next DDC Read operation.
    - write 0x00 to 0x60 (Segment Pointer Register address)
-       Essentialy tyring to set Segment Pointer to 0x00 for
+       Essentially tyring to set Segment Pointer to 0x00 for
        the next E-DDC Read operation.
    This function can't really fail as it detects all possible cases */
 static ddc_type
