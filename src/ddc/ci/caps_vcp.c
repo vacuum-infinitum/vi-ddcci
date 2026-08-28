@@ -135,10 +135,11 @@ ddcci_caps_vcp_it_test_nc_value(struct ddcci_caps_vcp_it const *vcp_it,
         if (*it == '(') ++depth;
         else
         if (*it == ')') --depth;
-        if (depth == 0) break;
+        if (depth == 0)   break;
       }
       if (depth != 0)
         return false;
+
       ++it;
       continue;
     }

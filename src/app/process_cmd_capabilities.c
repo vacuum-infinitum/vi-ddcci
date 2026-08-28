@@ -151,6 +151,8 @@ process_cmd_capabilities(struct processor *proc)
         else
         if (non_continuous && !sv_empty(&it->nc_values))
           report_node(rp_vcp_op, "Values:   %.*s", sv_pr_arg(&it->nc_values));
+        else
+          report_node(rp_vcp_op, "Values:   %s", __NA);
       }
     }
 
