@@ -10,6 +10,8 @@
 #include "ddc/ci/vcp_op_lut.h"
 #include "ddc/ci/vcp_op_struct.h"
 
+#include <vi-lib/time.h>
+
 #define __NA "N/A"
 
 static __always_inline ddcci_cmd_code
@@ -119,17 +121,36 @@ process_cmd_capabilities(struct processor *proc)
 
       rp_vcp = report_node(rp_tree, "VCP Operations");
       array_for_each(it, identified.vcp) {
-        struct ddcci_vcp_op  const *op = it->op;
-        struct reporter_node       *rp_op;
-        if (!op)
+        struct ddcci_vcp_op  const *vcp_op = it->op;
+        struct reporter_node       *rp_vcp_op;
+
+        bool readable       = vcp_op && ddcci_vcp_op_readable(vcp_op);
+        bool continuous     = vcp_op && ddcci_vcp_op_is_continuous(vcp_op);
+        bool non_continuous = vcp_op && ddcci_vcp_op_is_non_continuous(vcp_op);
+
+        u16 cur_value = type_max_v(u16);
+        u16 max_value = type_max_v(u16);
+        int rc        = -1;
+
+        if (!vcp_op)
           continue;
 
-        rp_op = report_node(rp_vcp, "[0x%02x] %s",
-                            __rp_vcp_op_code(op), __rp_vcp_op_name(op));
-        report_node(rp_op, "Type:     %s", __rp_vcp_op_type(op));
-        report_node(rp_op, "Function: %s", __rp_vcp_op_function(op));
-        if (!sv_empty(&it->nc_values))
-          report_node(rp_op, "Values:   %.*s", sv_pr_arg(&it->nc_values));
+        if (readable) {
+          msleep(42);
+          rc = ddcci_dev_cmd__get_vcp_feature(dev, ddcci_vcp_op_lut_code_of(vcp_op),
+                                              &cur_value, &max_value);
+        }
+
+        rp_vcp_op = report_node(rp_vcp, "[0x%02x] %s",
+                                __rp_vcp_op_code(vcp_op), __rp_vcp_op_name(vcp_op));
+        report_node(rp_vcp_op, "Type:     %s", __rp_vcp_op_type(vcp_op));
+        report_node(rp_vcp_op, "Function: %s", __rp_vcp_op_function(vcp_op));
+        if (continuous && !(rc < 0))
+          report_node(rp_vcp_op, "Values:   0..%u (0x0000..0x%04x)",
+                      max_value, max_value);
+        else
+        if (non_continuous && !sv_empty(&it->nc_values))
+          report_node(rp_vcp_op, "Values:   %.*s", sv_pr_arg(&it->nc_values));
       }
     }
 
