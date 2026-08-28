@@ -74,8 +74,8 @@ process_cmd_vcp(struct processor *proc)
       char const *err = nullptr;
            if (!vcp_op)                        err = "not supported";
       else if (!continuous && !non_continuous) err = "not continuous or non-continuous";
-      else if (!readable && !set_value)        err = "write only";
-      else if (!writable &&  set_value)        err = "read only";
+      else if (!readable   && !set_value)      err = "write only";
+      else if (!writable   &&  set_value)      err = "read only";
 
       if (err) {
         rp_vcp_op = report_node(rp_tree, "[0x%02x] control is %s", code, err);
@@ -135,7 +135,7 @@ process_cmd_vcp(struct processor *proc)
         report_node(rp_vcp_op, "Name: %s", __rp_vcp_op_name(vcp_op));
 
         if (continuous)
-          report_node(rp_vcp_op, "Values: 0..%u (0x00..0x%02x)",
+          report_node(rp_vcp_op, "Values: 0..%u (0x0000..0x%04x)",
                       max_value, max_value);
         else
         if (non_continuous && !sv_empty(&nc_values))
