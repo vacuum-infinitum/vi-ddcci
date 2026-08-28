@@ -4,8 +4,8 @@
 #include "vi-log/vi-log-common.h"
 
 #ifdef NDEBUG
-# define VI_LOG_CFG_LEVEL       0
-# define VI_LOG_CFG_LEVEL_LIMIT 0
+# define VI_LOG_CFG_LEVEL       LOG_LEVEL_OFF
+# define VI_LOG_CFG_LEVEL_LIMIT LOG_LEVEL_TRC
 #endif
 
 #define VI_LOG_CFG_AGENT_STDERR 1

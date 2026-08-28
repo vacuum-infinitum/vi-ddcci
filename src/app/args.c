@@ -447,9 +447,7 @@ args_init(int argc, char **argv)
   };
 
   struct argp_child children[] = {
-#if USE_VI_LOG_LEVEL > VI_LOG_LEVEL_OFF
     { log_argp(), 0, "LOGGER", next_group },
-#endif
     argp_child_sentinel()
   };
 
