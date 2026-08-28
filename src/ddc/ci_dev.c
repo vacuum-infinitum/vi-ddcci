@@ -324,6 +324,7 @@ ddcci_dev_cmd__capabilities(struct ddcci_dev         *dev,
 
     if (nmsg >= DDCCI_CAPS_NMSG_MAX) {
       dev_loge(dev, "command failure: messages limit reached");
+      rc = -EBADMSG;
       break;
     }
 
