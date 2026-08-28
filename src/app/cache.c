@@ -447,7 +447,6 @@ cache_purge(i2c_num dev_num)
   list_remove(&__entries, entry);
   entry_purge(entry);
   entry_destroy(entry);
-  free(entry);
   return 0;
 }
 
