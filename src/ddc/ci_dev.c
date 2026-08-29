@@ -71,12 +71,12 @@ ddcci_dev_consume_caps_string(struct ddcci_dev         *dev,
   ddcci_caps_ctor(&temp, caps_string);
 
   if (!ddcci_caps_self_parse(&temp)) {
-    dev_loge(dev, "parsing failure");
+    dev_loge(dev, "parsing failure of:\n'%s'", temp.string.data);
     return -1;
   }
   if ((temp.identified &  DDCCI_CAPS_ENTRIES_MANDATORY)
                        != DDCCI_CAPS_ENTRIES_MANDATORY) {
-    dev_loge(dev, "missing one of mandatory entries");
+    dev_loge(dev, "missing one of mandatory entries in:\n'%s'", temp.string.data);
     return -1;
   }
 
