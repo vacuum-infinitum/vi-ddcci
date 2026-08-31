@@ -39,6 +39,12 @@ i2c_dev_read(struct i2c_dev *dev, i2c_addr addr,
              void *data, size_t size);
 
 int
+i2c_dev_read_bytewise(struct i2c_dev *dev, 
+                      i2c_addr        addr,
+                      void           *data,
+                      size_t          size);
+
+int
 i2c_dev_write(struct i2c_dev *dev, i2c_addr addr,
               void const *data, size_t size);
 

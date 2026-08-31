@@ -144,8 +144,11 @@ ddcci_dev_read(struct ddcci_dev *dev, ddc_addr dst, ddc_addr src,
     return -EINVAL;
   }
 
-  rc = i2c_dev_read(ddcci_to_i2c(dev), I2C_ADDR_UtoL(dst),
-                    buf, DDCCI_IO_BUF_SIZE(size));
+  // rc = i2c_dev_read(ddcci_to_i2c(dev), I2C_ADDR_UtoL(dst),
+  //                   buf, DDCCI_IO_BUF_SIZE(size));
+
+  rc = i2c_dev_read_bytewise(ddcci_to_i2c(dev), I2C_ADDR_UtoL(dst),
+                             buf, DDCCI_IO_BUF_SIZE(size));
   if (rc < 0) {
     dev_log_errno(dev, "i2c_dev_read failure", -rc);
     return rc;

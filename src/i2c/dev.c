@@ -128,6 +128,36 @@ i2c_dev_read(struct i2c_dev *dev, i2c_addr addr,
 }
 
 int
+i2c_dev_read_bytewise(struct i2c_dev *dev,
+                      i2c_addr        addr,
+                      void           *data,
+                      size_t          size)
+{
+  int rc, rrc;
+
+  assert(i2c_dev_is_open(dev));
+
+  rc = i2c_dev_enslave(dev, addr);
+  if (rc < 0)
+    return rc;
+
+  rc  =
+  rrc = 0;
+  for (size_t i = 0; i < size; ++i) {
+    rrc = i2c_read(dev->fd, &as_bytes(data)[i], 1);
+    if (rrc < 0)
+      return rc;
+
+    if (rrc != 1)
+      return -EIO;
+
+    ++rc;
+  }
+
+  return rc;
+}
+
+int
 i2c_dev_write(struct i2c_dev *dev, i2c_addr addr,
               void const *data, size_t size)
 {
