@@ -16,14 +16,6 @@
 static ssize_t
 read_all(int fd, u8 **pdata);
 
-static void
-hexprint(size_t src_size, u8   const src[static restrict src_size],
-                          char       dst[static restrict src_size * 2]);
-
-static int
-hexscan(size_t dst_size, u8         dst[static restrict dst_size],
-                         char const src[static restrict dst_size * 2]);
-
 #endif //<< TODO: move to vi-lib
 
 #define PROP_CAPABILITIES "capabilities"
@@ -37,7 +29,7 @@ struct entry {
   list_node;
 };
 
-static char              *__path;
+static char              *__path    = nullptr;
 static list(struct entry) __entries = list_init(&__entries);
 
 static void
@@ -126,9 +118,9 @@ entry_check_base_edid_md(struct entry *entry,
   }
   read_hash_str[read_rc - 1] = '\0';
 
-  rc = hexscan(size_of(read_hash), read_hash, read_hash_str);
-  if (rc < 0) {
+  if (!from_xstring(size_of(read_hash), read_hash, read_hash_str)) {
     LogE("<%u> %s property is malformed", entry->num, prop);
+    rc = -EPERM;
     goto __close_fd;
   }
 
@@ -170,7 +162,7 @@ entry_store_base_edid_md(struct entry *entry,
   }
 
   md5_hash(hash, edid, size_of(*edid));
-  hexprint(size_of(hash), hash, hash_str);
+  to_xstring(size_of(hash), hash, hash_str);
   hash_str[size_of(hash_str) - 1] = '\n';
 
   wrc = write(fd, hash_str, size_of(hash_str));
@@ -289,29 +281,32 @@ cache_init(char const *prefix)
   i2c_num        entry_num;
   char          *entry_dir;
 
-  if (strempty(prefix))
-    return;
+  if (strempty(prefix)) {
+    LogI("cache disabled");
+    goto __disable;
+  }
 
   __path = strfmt("%s/vi-ddcci-cache", prefix);
-  if (!__path)
-    return;
+  if (!__path) {
+    LogE("failed to make cache path");
+    goto __disable;
+  }
 
   dir = opendir(__path);
   if (!dir) {
     if (mkdir(__path, 0775) != 0) {
-      LogErrno("failed to create directory", errno);
-      setfree(__path);
-      return;
+      LogErrno("failed to create cache directory", errno);
+      goto __disable;
     }
 
     dir = opendir(__path);
     if (!dir) {
-      LogErrno("failed to open created directory", errno);
-      setfree(__path);
-      return;
+      LogErrno("failed to open created cache directory", errno);
+      goto __disable;
     }
   }
-  LogD("path: %s", __path);
+
+  LogI("cache enabled at: %s", __path);
 
   while ((dirent = readdir(dir))) {
     if (dirent->d_type != DT_DIR)
@@ -340,6 +335,10 @@ cache_init(char const *prefix)
 #endif
 
   closedir(dir);
+  return;
+
+__disable:
+  setfree(__path);
 }
 
 void
@@ -433,20 +432,21 @@ cache_store(struct ddcci_dev *dev)
 }
 
 int
-cache_purge(i2c_num dev_num)
+cache_purge(i2c_num entry_num)
 {
   struct entry *entry;
 
   if (!__path)
     return -EPERM;
 
-  entry = cache_find(dev_num);
+  entry = cache_find(entry_num);
   if (!entry)
     return 0;
 
   list_remove(&__entries, entry);
   entry_purge(entry);
   entry_destroy(entry);
+  LogD("<%u> entry purged", entry_num);
   return 0;
 }
 
@@ -500,53 +500,6 @@ read_all(int fd, u8 **pdata)
 
   *pdata = data;
   return size;
-}
-
-void
-hexprint(size_t src_size, u8   const src[static restrict src_size],
-                          char       dst[static restrict src_size * 2])
-{
-  char const  __0x[16] __nonstring = "0123456789abcdef";
-  u8   const *s = src;
-  u8   const *e = src + src_size;
-  char       *d = dst;
-
-  do {
-    *d++ = __0x[(*s >> 4) & 0x0f];
-    *d++ = __0x[(*s >> 0) & 0x0f];
-  } while (++s < e);
-}
-
-static u8
-hexbits(char const c)
-{
-  if (c >= '0' && c <= '9') return c - '0';
-  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-  return neg1_v(u8);
-}
-
-int
-hexscan(size_t dst_size, u8         dst[static restrict dst_size],
-                         char const src[static restrict dst_size * 2])
-{
-  char const *s = src;
-  char const *e = src + (dst_size * 2);
-  u8          tmp[dst_size];
-  u8         *t = tmp;
-  u8          hi, lo;
-
-  do {
-    if ((hi = hexbits(*s++)) == neg1_v(u8)
-     || (lo = hexbits(*s++)) == neg1_v(u8))
-      return -EINVAL;
-
-    *t++ = (hi << 4)
-         | (lo << 0);
-  } while (s < e);
-
-  memcpy(dst, tmp, dst_size);
-  return 0;
 }
 
 #endif //<< TODO: move to vi-lib

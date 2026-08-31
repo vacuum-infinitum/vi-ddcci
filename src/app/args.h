@@ -21,16 +21,16 @@ arg__cmd_code();
 struct cmd_vcp const *
 arg__cmd_vcp();
 
+size_t
+arg__jobs();
+
+bool
+arg__force();
+
 bool
 arg__verbose();
 
 char const *
 arg__cache_prefix();
-
-bool
-arg__force();
-
-size_t
-arg__jobs();
 
 #endif // __APP__ARGS_H

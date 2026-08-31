@@ -12,27 +12,35 @@
      --log-level 'L'
      --log-level 'Q' */
 
-#define ARG_KEY_DEVICE              'd'
+#define arg_key_custom(i)           (0x100 + (i))
+
 #define ARG_KEY_PROBE               'P'
 #define ARG_KEY_CAPABILITIES        'C'
 #define ARG_KEY_VCP                 'V'
+
 #define ARG_KEY_LUMINANCE           'l'
 #define ARG_KEY_BRIGHTNESS          'b'
 #define ARG_KEY_CONTRAST            'c'
 #define ARG_KEY_COLOR_PRESET        's'
 #define ARG_KEY_DISPLAY_APPLICATION 'a'
-#define ARG_KEY_CACHE_PREFIX        'X'
-#define ARG_KEY_VERBOSE             'v'
-#define ARG_KEY_FORCE               'f'
-#define ARG_KEY_JOBS                'j'
 
-static struct i2c_num_array  __dev_nums      = {0};
-static cmd_code              __cmd_code      = CMD_NONE;
-static struct cmd_vcp        __cmd_vcp       = {0};
-static bool                  __verbose       = false;
-static char                 *__cache_prefix  = nullptr;
-static bool                  __force         = false;
-static size_t                __jobs          = 0;
+#define ARG_KEY_DEVICE              'd'
+#define ARG_KEY_JOBS                'j'
+#define ARG_KEY_FORCE               'f'
+#define ARG_KEY_VERBOSE             'v'
+
+#define ARG_KEY_NO_CACHE            arg_key_custom(0)
+#define ARG_KEY_CACHE_PREFIX        arg_key_custom(1)
+
+static struct i2c_num_array  __dev_nums     = {0};
+static cmd_code              __cmd_code     = CMD_NONE;
+static struct cmd_vcp        __cmd_vcp      = {0};
+static size_t                __jobs         = {0};
+static bool                  __force        = false;
+static bool                  __verbose      = false;
+static bool                  __no_cache     = false;
+static char                 *__cache_prefix = nullptr;
+
 
 struct i2c_num_array const *
 arg__dev_nums()
@@ -52,6 +60,18 @@ arg__cmd_vcp()
   return &__cmd_vcp;
 }
 
+size_t
+arg__jobs()
+{
+  return __jobs;
+}
+
+bool
+arg__force()
+{
+  return __force;
+}
+
 bool
 arg__verbose()
 {
@@ -62,18 +82,6 @@ char const *
 arg__cache_prefix()
 {
   return __cache_prefix;
-}
-
-bool
-arg__force()
-{
-  return __force;
-}
-
-size_t
-arg__jobs()
-{
-  return __jobs;
 }
 
 #ifndef NDEBUG
@@ -149,7 +157,7 @@ __cmd_code_set(struct argp_state *state, cmd_code code)
 }
 
 static void
-__dev_nums_fallback(struct argp_state *state)
+__dev_nums_postprocess(struct argp_state *state)
 {
   char    dev_path[32] = {0};
   i2c_num dev_num;
@@ -169,9 +177,20 @@ __dev_nums_fallback(struct argp_state *state)
 }
 
 static void
-__cache_prefix_fallback(struct argp_state *state)
+__cache_postprocess(struct argp_state *state)
 {
   char *tmp;
+
+  if (__no_cache) {
+    LogI("cache disabled by user");
+
+    if (__cache_prefix) {
+      LogW("user provided cache prefix '%s' will be ignored",
+           __cache_prefix);
+      __cache_prefix = nullptr;
+    }
+    return;
+  }
 
   while (!__cache_prefix && (tmp = getenv("VI_DDCCI_CACHE_PREFIX"))) {
     if (tmp[0] != '/')
@@ -210,7 +229,7 @@ __cache_prefix_fallback(struct argp_state *state)
   }
 
   if (!__cache_prefix)
-    LogW("failed to select cache prefix");
+    LogW("failed to select cache prefix (cache implicitly disabled)");
 }
 
 static error_t
@@ -311,14 +330,6 @@ args_parser(int key, char *arg, struct argp_state *state)
       array_emplace_back(&__dev_nums, dev_num);
     } break;
 
-    case ARG_KEY_VERBOSE:
-      __verbose = true;
-      break;
-
-    case ARG_KEY_FORCE:
-      __force = true;
-      break;
-
     case ARG_KEY_JOBS: {
       umax jobs;
       int  rc;
@@ -329,6 +340,18 @@ args_parser(int key, char *arg, struct argp_state *state)
                             "jobs number parsing error");
       __jobs = (size_t)(jobs);
     } break;
+
+    case ARG_KEY_FORCE:
+      __force = true;
+      break;
+
+    case ARG_KEY_VERBOSE:
+      __verbose = true;
+      break;
+
+    case ARG_KEY_NO_CACHE:
+      __no_cache = true;
+      break;
 
     case ARG_KEY_CACHE_PREFIX: {
       if (arg[0] != '/')
@@ -342,11 +365,13 @@ args_parser(int key, char *arg, struct argp_state *state)
     } break;
 
     case ARGP_KEY_FINI: {
-      if (__cmd_code == CMD_NONE)
+      if (__cmd_code == CMD_NONE) {
         argp_state_help(state, stdout, ARGP_HELP_STD_HELP);
+        unreachable();
+      }
 
-      __dev_nums_fallback     (state);
-      __cache_prefix_fallback (state);
+      __dev_nums_postprocess(state);
+      __cache_postprocess(state);
     } break;
 
     default:
@@ -420,9 +445,9 @@ args_init(int argc, char **argv)
         "that supports DDC/CI.",
         same_group },
 
-      { "verbose", ARG_KEY_VERBOSE,
-        nullptr, 0,
-        "Print verbose output.",
+      { "jobs", ARG_KEY_JOBS,
+        "<jobs>", 0,
+        "Specifies the number of jobs to run simultaneously.",
         next_group, },
 
       { "force", ARG_KEY_FORCE,
@@ -431,10 +456,15 @@ args_init(int argc, char **argv)
         "DDC/CI command forcefully. ",
         next_group, },
 
-      { "jobs", ARG_KEY_JOBS,
-        "<jobs>", 0,
-        "Specifies the number of jobs to run simultaneously.",
+      { "verbose", ARG_KEY_VERBOSE,
+        nullptr, 0,
+        "Print verbose output.",
         next_group, },
+
+      { "no-cache", ARG_KEY_NO_CACHE,
+        nullptr, 0,
+        "Disables caching entirely.",
+        next_group },
 
       { "cache-prefix", ARG_KEY_CACHE_PREFIX,
         "<dir>", 0,
