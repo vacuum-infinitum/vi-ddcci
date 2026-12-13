@@ -7,7 +7,7 @@
 struct_array(i2c_num_array, i2c_num);
 
 void
-args_init(int argc, char **argv);
+args_init(i32 argc, char **argv);
 
 void
 args_fini();
@@ -21,7 +21,7 @@ arg__cmd_code();
 struct cmd_vcp const *
 arg__cmd_vcp();
 
-size_t
+usize
 arg__jobs();
 
 bool

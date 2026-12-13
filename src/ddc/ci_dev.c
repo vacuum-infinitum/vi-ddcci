@@ -15,7 +15,7 @@
 #include <vi-lib/vi-lib.h>
 
 
-int
+i32
 ddcci_dev_ctor(struct ddcci_dev *dev, i2c_num num)
 {
   memzero(dev);
@@ -30,23 +30,23 @@ ddcci_dev_dtor(struct ddcci_dev *dev)
   memzero(dev);
 }
 
-int
+i32
 ddcci_dev_init_id_base(struct ddcci_dev *dev)
 {
   return ddc_dev_init_id_base(ddcci_to_ddc(dev));
 }
 
-int
+i32
 ddcci_dev_init_id_extensions(struct ddcci_dev *dev)
 {
   return ddc_dev_init_id_extensions(ddcci_to_ddc(dev));
 }
 
-int
+i32
 ddcci_dev_demand_caps(struct ddcci_dev *dev)
 {
   struct ddcci_caps_string caps_string;
-  int                      rc;
+  i32                      rc;
 
   rc = ddcci_dev_cmd__capabilities(dev, &caps_string);
   if (rc < 0)
@@ -63,7 +63,7 @@ __ddcci_caps_string_dtor:
   return rc;
 }
 
-int
+i32
 ddcci_dev_consume_caps_string(struct ddcci_dev         *dev,
                               struct ddcci_caps_string  caps_string)
 {
@@ -130,15 +130,15 @@ ddcci_dev_caps_vcp(struct ddcci_dev const *dev)
 
 #define DDCCI_IO_MSG_DATA_MAX  32
 
-static int
+static i32
 ddcci_dev_read(struct ddcci_dev *dev, ddc_addr dst, ddc_addr src,
-               bool pbit, void *data, size_t size)
+               bool pbit, void *data, usize size)
 {
   u8  buf[DDCCI_IO_BUF_SIZE(128)];
   u8  buf_size, msg_size, chk_size, chk;
-  int rc, i;
+  i32 rc, i;
 
-  if (size > size_of(buf)) {
+  if (DDCCI_IO_BUF_SIZE(size) > size_of(buf)) {
     dev_loge(dev, "message size argument %zu is out of range [0..%zu]",
              size, size_of(buf));
     return -EINVAL;
@@ -151,7 +151,7 @@ ddcci_dev_read(struct ddcci_dev *dev, ddc_addr dst, ddc_addr src,
     return rc;
   }
 
-  if (rc < DDCCI_IO_BUF_SIZE_MIN || (size_t)(rc) > DDCCI_IO_BUF_SIZE(size)) {
+  if (rc < DDCCI_IO_BUF_SIZE_MIN || (usize)(rc) > DDCCI_IO_BUF_SIZE(size)) {
     dev_loge(dev, "read size %d is out of range [%d..%zu]",
              rc, DDCCI_IO_BUF_SIZE_MIN, DDCCI_IO_BUF_SIZE(size));
     return -EIO;
@@ -176,6 +176,10 @@ ddcci_dev_read(struct ddcci_dev *dev, ddc_addr dst, ddc_addr src,
   }
 
   msg_size = buf[1] & DDCCI_IO_MSG_SIZE_MASK;
+  if (msg_size == 0 && (data && size)) {
+    dev_logd(dev, "received DDC/CI null message (device busy)");
+    return -EAGAIN;
+  }
   if (msg_size > size) {
     dev_loge(dev, "message size %u is out of range [0..%zu]",
              msg_size, size);
@@ -208,15 +212,15 @@ ddcci_dev_read(struct ddcci_dev *dev, ddc_addr dst, ddc_addr src,
   return msg_size;
 }
 
-static int
+static i32
 ddcci_dev_write(struct ddcci_dev *dev, ddc_addr dst, ddc_addr src,
-                bool pbit, void const *data, size_t size)
+                bool pbit, void const *data, usize size)
 {
   u8  buf[DDCCI_IO_BUF_SIZE(128)], *msg;
   u8  buf_size, msg_size, chk_size;
-  int rc, i;
+  i32 rc, i;
 
-  if (size > size_of(buf)) {
+  if (DDCCI_IO_BUF_SIZE(size) > size_of(buf)) {
     dev_loge(dev, "message size argument %zu is out of range [0..%zu]",
              size, size_of(buf));
     return -EINVAL;
@@ -242,6 +246,86 @@ ddcci_dev_write(struct ddcci_dev *dev, ddc_addr dst, ddc_addr src,
   return rc;
 }
 
+#define DDCCI_CMD_DELAY_MS     50
+#define DDCCI_READ_RETRIES     5
+#define DDCCI_WRITE_RETRIES    3
+#define DDCCI_EXCHANGE_RETRIES 2
+
+static i32
+ddcci_dev_retrying_read(struct ddcci_dev *dev, ddc_addr dst, ddc_addr src,
+                        bool pbit, void *data, usize size)
+{
+  i32 rc = -EAGAIN;
+
+  for (i32 attempt = 0; attempt < DDCCI_READ_RETRIES; ++attempt) {
+    if (attempt > 0)
+      msleep(DDCCI_CMD_DELAY_MS);
+
+    rc = ddcci_dev_read(dev, dst, src, pbit, data, size);
+    if (rc >= 0)
+      return rc;
+
+    if (rc == -EAGAIN)
+      continue;
+
+    return rc;
+  }
+
+  return rc;
+}
+
+static i32
+ddcci_dev_retrying_write(struct ddcci_dev *dev, ddc_addr dst, ddc_addr src,
+                         bool pbit, void const *data, usize size)
+{
+  i32 rc = -EIO;
+
+  for (i32 attempt = 0; attempt < DDCCI_WRITE_RETRIES; ++attempt) {
+    if (attempt > 0)
+      msleep(DDCCI_CMD_DELAY_MS);
+
+    rc = ddcci_dev_write(dev, dst, src, pbit, data, size);
+    if (rc >= 0)
+      return rc;
+
+    if (rc != -EREMOTEIO && rc != -EIO)
+      return rc;
+  }
+
+  return rc;
+}
+
+static i32
+ddcci_dev_exchange(struct ddcci_dev *dev,
+                   void const *req, usize req_size,
+                   void       *rsp, usize rsp_size)
+{
+  i32 rc = -EIO;
+
+  for (i32 attempt = 0; attempt < DDCCI_EXCHANGE_RETRIES; ++attempt) {
+    if (attempt > 0)
+      msleep(DDCCI_CMD_DELAY_MS);
+
+    rc = ddcci_dev_retrying_write(dev, DDC_ADDR_CI_DISPLAY, DDC_ADDR_CI_HOST,
+                                  true, req, req_size);
+    if (rc < 0)
+      return rc;
+
+    rc = ddcci_dev_retrying_read(dev, DDC_ADDR_CI_DISPLAY, DDC_ADDR_CI_DISPLAY,
+                                 true, rsp, rsp_size);
+    if (rc >= 0)
+      return rc;
+
+    /* retry full exchange only on transient bus/checksum errors */
+    if (rc != -EAGAIN && rc != -EBADMSG && rc != -EREMOTEIO && rc != -EIO)
+      return rc;
+  }
+
+  return rc;
+}
+
+
+
 typedef struct {
   ddcci_cmd_code cmd;
   u8             offset[2];
@@ -258,15 +342,15 @@ typedef struct {
 #define DDCCI_CAPS_NMSG_MAX 256
 #define DDCCI_CAPS_SIZE_MAX (DDCCI_IO_MSG_DATA_MAX * DDCCI_CAPS_NMSG_MAX)
 
-int
+i32
 ddcci_dev_cmd__capabilities(struct ddcci_dev         *dev,
                             struct ddcci_caps_string *caps_string)
 {
   __capabilities_req  req;
   __capabilities_rsp  rsp;
-  size_t              nmsg, size;
+  usize               nmsg, size;
   char               *data, *temp;
-  int                 rc;
+  i32                 rc;
 
   req.cmd       = DDCCI_CMD_REQ_capabilities;
   req.offset[0] =
@@ -277,23 +361,13 @@ ddcci_dev_cmd__capabilities(struct ddcci_dev         *dev,
   temp = data = malloc(DDCCI_CAPS_SIZE_MAX + 1);
 
   do {
-    rc = ddcci_dev_write(dev, DDC_ADDR_CI_DISPLAY, DDC_ADDR_CI_HOST,
-                         true, &req, size_of(req));
+    rc = ddcci_dev_exchange(dev, &req, size_of(req), &rsp, size_of(rsp));
     if (rc < 0) {
-      dev_log_errno(dev, "ddcci_dev_write failure", -rc);
+      dev_log_errno(dev, "ddcci_dev_exchange failure", -rc);
       break;
     }
 
-    msleep(42);
-
-    rc = ddcci_dev_read(dev, DDC_ADDR_CI_DISPLAY, DDC_ADDR_CI_DISPLAY,
-                        true, &rsp, size_of(rsp));
-    if (rc < 0) {
-      dev_log_errno(dev, "ddcci_dev_read failure", -rc);
-      break;
-    }
-
-    if ((size_t)(rc) < size_of(rsp.header)) {
+    if ((usize)(rc) < size_of(rsp.header)) {
       dev_loge(dev, "invalid read: missing header");
       rc = -EIO;
       break;
@@ -311,14 +385,16 @@ ddcci_dev_cmd__capabilities(struct ddcci_dev         *dev,
     }
 
     rc -= size_of(rsp.header);
-    if (rc < 1)
+    if (rc < 1) {
+      rc = 0;
       break;
+    }
 
-    memcpy(temp, rsp.data, (size_t)(rc));
+    memcpy(temp, rsp.data, (usize)(rc));
 
     nmsg += 1;
-    size += rc;
-    temp += rc;
+    size += (usize)(rc);
+    temp += (usize)(rc);
     req.offset[0] = (u8)((size & 0xff00) >> 8);
     req.offset[1] = (u8)((size & 0x00ff) >> 0);
 
@@ -327,13 +403,17 @@ ddcci_dev_cmd__capabilities(struct ddcci_dev         *dev,
       rc = -EBADMSG;
       break;
     }
-
-    msleep(42);
   } while (true);
 
   if (rc < 0) {
     free(data);
     return rc;
+  }
+
+  if (size == 0) {
+    dev_loge(dev, "invalid read: empty capabilities string");
+    free(data);
+    return -ENODATA;
   }
 
   if (data[size - 1] != '\0') {
@@ -362,7 +442,7 @@ typedef struct {
   u8                current[2];
 } __get_vcp_feature_rsp;
 
-int
+i32
 ddcci_dev_cmd__get_vcp_feature(struct ddcci_dev  *dev,
                                ddcci_vcp_op_code  code,
                                u16               *current,
@@ -370,22 +450,17 @@ ddcci_dev_cmd__get_vcp_feature(struct ddcci_dev  *dev,
 {
   __get_vcp_feature_req req;
   __get_vcp_feature_rsp rsp;
-  int                   rc;
+  i32                   rc;
 
   req.cmd = DDCCI_CMD_REQ_get_vcp_feature;
   req.vcp = code;
 
-  rc = ddcci_dev_write(dev, DDC_ADDR_CI_DISPLAY, DDC_ADDR_CI_HOST,
-                       true, &req, size_of(req));
+  rc = ddcci_dev_exchange(dev, &req, size_of(req), &rsp, size_of(rsp));
   if (rc < 0)
     return rc;
 
-  msleep(42);
-
-  rc = ddcci_dev_read(dev, DDC_ADDR_CI_DISPLAY, DDC_ADDR_CI_DISPLAY,
-                      true, &rsp, size_of(rsp));
-  if (rc < 0)
-    return rc;
+  if ((usize)(rc) < size_of(rsp))
+    return -EIO;
 
   if (rsp.cmd != DDCCI_CMD_RSP_get_vcp_feature)
     return -EIO;
@@ -402,24 +477,31 @@ ddcci_dev_cmd__get_vcp_feature(struct ddcci_dev  *dev,
   return 0;
 }
 
+
 typedef struct {
   ddcci_cmd_code    cmd;
   ddcci_vcp_op_code vcp;
   u8                value[2];
 } __set_vcp_req;
 
-int
+i32
 ddcci_dev_cmd__set_vcp_feature(struct ddcci_dev  *dev,
                                ddcci_vcp_op_code  code,
                                u16                value)
 {
   __set_vcp_req req;
+  i32           rc;
 
   req.cmd      = DDCCI_CMD_REQ_set_vcp_feature;
   req.vcp      = code;
-  req.value[0] = (u8)((value & 0xff00) << 8);
-  req.value[1] = (u8)((value & 0x00ff) << 0);
+  req.value[0] = (u8)((value & 0xff00) >> 8);
+  req.value[1] = (u8)((value & 0x00ff) >> 0);
 
-  return ddcci_dev_write(dev, DDC_ADDR_CI_DISPLAY, DDC_ADDR_CI_HOST,
-                         true, &req, size_of(req));
+  rc = ddcci_dev_retrying_write(dev, DDC_ADDR_CI_DISPLAY, DDC_ADDR_CI_HOST,
+                                true, &req, size_of(req));
+  if (rc < 0)
+    return rc;
+
+  msleep(DDCCI_CMD_DELAY_MS);
+  return 0;
 }

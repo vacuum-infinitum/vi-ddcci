@@ -13,7 +13,7 @@ extern void process_cmd_vcp          (struct processor *proc);
 bool
 processor_init(struct processor *proc, i2c_num num, struct reporter *rp)
 {
-  int rc;
+  i32 rc;
 
   /* try to open /dev/i2c-<num> and
      - probe it for required I2C functionality: I2C_FUNC_I2C
@@ -54,7 +54,7 @@ processor_exec(struct processor *proc)
 {
   struct ddcci_dev *dev = &proc->dev;
   struct reporter  *rp  =  proc->rp;
-  int               rc;
+  i32               rc;
 
   /* try to load DDC/CI info from cache entry
      possibly associated with this device */

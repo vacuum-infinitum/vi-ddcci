@@ -2,6 +2,7 @@
 #include "edid_base_struct.h"
 
 #include <vi-lib/vi-lib.h>
+#include <time.h>
 
 edid_base_manufacturer
 edid_base_parse_manufacturer(struct edid_base const *edid)
@@ -35,13 +36,11 @@ edid_base_parse_serial_number(struct edid_base const *edid)
        | (u32)(edid->serial_number[3] << 24);
 }
 
-static __always_inline u16
+static always_inline u16
 get_edid_base_manufacture_year(struct edid_base const *edid)
-{
-  return 1990 + edid->manufacture_year;
-}
+{ return 1990 + edid->manufacture_year; }
 
-char const *
+static char const *
 get_edid_base_manufacture_month(struct edid_base const *edid)
 {
   static char const * const month[] = {
@@ -49,10 +48,19 @@ get_edid_base_manufacture_month(struct edid_base const *edid)
     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
   };
 
-  assert(edid->manufacture_week >= 0x01
-      && edid->manufacture_week <= 0x36);
+  if (edid->manufacture_week < 0x01 || edid->manufacture_week > 0x36)
+    return nullptr;
 
-  return month[(u32)((edid->manufacture_week / 4.345f) + 0.5f) - 1];
+  struct tm tm = {
+    .tm_year = (1990 + edid->manufacture_year) - 1900,
+    .tm_mon  = 0,
+    .tm_mday = 1 + (edid->manufacture_week - 1) * 7,
+  };
+
+  if (mktime(&tm) == (time_t)(-1) || tm.tm_mon < 0 || tm.tm_mon > 11)
+    return nullptr;
+
+  return month[tm.tm_mon];
 }
 
 edid_base_manufacture_date
@@ -64,17 +72,19 @@ edid_base_parse_manufacture_date(struct edid_base const *edid)
     snprintf(date.str, size_of(date.str),
              "Model Year %u",
              get_edid_base_manufacture_year(edid));
-  } else
-  if (edid->manufacture_week) {
-    snprintf(date.str, size_of(date.str),
-             "Manufacture Year %u Week %u (%s)",
-             get_edid_base_manufacture_year(edid),
-             edid->manufacture_week,
-             get_edid_base_manufacture_month(edid));
   } else {
-    snprintf(date.str, size_of(date.str),
-             "Manufacture Year %u",
-             get_edid_base_manufacture_year(edid));
+    char const *month = get_edid_base_manufacture_month(edid);
+    if (month) {
+      snprintf(date.str, size_of(date.str),
+               "Manufacture Year %u Week %u (%s)",
+               get_edid_base_manufacture_year(edid),
+               edid->manufacture_week,
+               month);
+    } else {
+      snprintf(date.str, size_of(date.str),
+               "Manufacture Year %u",
+               get_edid_base_manufacture_year(edid));
+    }
   }
 
   return date;

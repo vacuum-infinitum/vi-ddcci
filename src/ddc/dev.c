@@ -21,11 +21,11 @@ static ddc_type
 i2c_dev_get_ddc_type(struct i2c_dev *dev)
 {
   struct i2c_msg msg;
-  int            rc;
+  i32            rc;
   u8             val;
 
   val = 0x00;
-  msg = emplace_of(msg,
+  msg = make_of(msg,
     .addr  = I2C_ADDR_UtoL(DDC_ADDR_EDID),
     .flags = I2C_M_WR,
     .len   = 1,
@@ -35,7 +35,7 @@ i2c_dev_get_ddc_type(struct i2c_dev *dev)
     return DDC_TYPE_NONE;
 
   val = 0x00;
-  msg = emplace_of(msg,
+  msg = make_of(msg,
     .addr  = I2C_ADDR_UtoL(DDC_ADDR_SP),
     .flags = I2C_M_WR,
     .len   = 1,
@@ -51,13 +51,13 @@ i2c_dev_get_ddc_type(struct i2c_dev *dev)
   - Set Segment Pointer - `S {0x60}|Wr [I] {sp} [A]` (only for E-DDC)
   - Set Word Offset     - `S {addr}|Wr [A] {wo} [A]`
   - Read Data           - `S {addr}|Rd [A] [Data] A [Data] A ... A [Data] NA P` */
-static int
+static i32
 ddc_dev_read(struct ddc_dev *dev, ddc_addr addr, u8 sp, u8 wo,
-             void *data, size_t size)
+             void *data, usize size)
 {
   struct i2c_msg msgs[3];
-  size_t         nmsgs;
-  int            rc;
+  usize          nmsgs;
+  i32            rc;
 
   assert(dev->type == DDC_TYPE_DDC
       || dev->type == DDC_TYPE_EDDC);
@@ -71,7 +71,7 @@ ddc_dev_read(struct ddc_dev *dev, ddc_addr addr, u8 sp, u8 wo,
   if (dev->type == DDC_TYPE_EDDC) {
     /* specify segment pointer for E-DDC Read
       `S {0x60} Wr [I] {sp} [A]` */
-    msgs[nmsgs++] = emplace_of(*msgs,
+    msgs[nmsgs++] = make_of_at(msgs,
       .addr  = I2C_ADDR_UtoL(DDC_ADDR_SP),
       .flags = I2C_M_WR,
       .len   = 1,
@@ -80,7 +80,7 @@ ddc_dev_read(struct ddc_dev *dev, ddc_addr addr, u8 sp, u8 wo,
 
   /* specify word offset
     `S {addr} Wr [A] {wo} [A] */
-  msgs[nmsgs++] = emplace_of(*msgs,
+  msgs[nmsgs++] = make_of_at(msgs,
     .addr  = I2C_ADDR_UtoL(addr),
     .flags = I2C_M_WR,
     .len   = 1,
@@ -88,7 +88,7 @@ ddc_dev_read(struct ddc_dev *dev, ddc_addr addr, u8 sp, u8 wo,
 
   /* read data
     `S {addr} Rd [A] [Data] A [Data] A ... A [Data] NA P */
-  msgs[nmsgs++] = emplace_of(*msgs,
+  msgs[nmsgs++] = make_of_at(msgs,
     .addr  = I2C_ADDR_UtoL(addr),
     .flags = I2C_M_RD,
     .buf   = data,
@@ -103,12 +103,12 @@ ddc_dev_read(struct ddc_dev *dev, ddc_addr addr, u8 sp, u8 wo,
   return 0;
 }
 
-static int
+static i32
 ddc_dev_read_edid_block(struct ddc_dev *dev, ddc_addr addr, u8 sp, u8 wo,
                         struct edid_block *block)
 {
   struct edid_block temp_block;
-  int               rc;
+  i32               rc;
 
   memzero(&temp_block);
 
@@ -128,10 +128,10 @@ ddc_dev_read_edid_block(struct ddc_dev *dev, ddc_addr addr, u8 sp, u8 wo,
   return 0;
 }
 
-int
+i32
 ddc_dev_ctor(struct ddc_dev *dev, i2c_num num)
 {
-  int rc;
+  i32 rc;
 
   memzero(dev);
 
@@ -175,11 +175,11 @@ ddc_dev_dtor(struct ddc_dev *dev)
   memzero(dev);
 }
 
-int
+i32
 ddc_dev_init_id_base(struct ddc_dev *dev)
 {
   struct ddc_id *id = &dev->id;
-  int            rc;
+  i32            rc;
 
   while (!(id->type & DDC_ID_TYPE_EDID)) {
     struct edid *edid = &id->edid;
@@ -213,11 +213,11 @@ ddc_dev_init_id_base(struct ddc_dev *dev)
   return 0;
 }
 
-int
+i32
 ddc_dev_init_id_extensions(struct ddc_dev *dev)
 {
   struct ddc_id *id = &dev->id;
-  int            rc;
+  i32            rc;
 
   while (id->type & DDC_ID_TYPE_EDID) {
     struct edid *edid = &id->edid;
@@ -234,7 +234,7 @@ ddc_dev_init_id_extensions(struct ddc_dev *dev)
       break;
     }
 
-    edid->extensions = calloc(count, size_of(*edid->extensions));
+    edid->extensions = calloc_of_at(edid->extensions, count);
     if (!edid->extensions) {
       dev_log_errno(dev, "failed to allocate %u EDID Extension Blocks",
                          errno, count);
@@ -249,6 +249,8 @@ ddc_dev_init_id_extensions(struct ddc_dev *dev)
       if (rc < 0) {
         dev_log_errno(dev, "failed to read EDID Extension Block %u",
                            -rc, (i + 1));
+        free(edid->extensions);
+        return rc;
       }
 
       sp += wo ? 1 : 0;

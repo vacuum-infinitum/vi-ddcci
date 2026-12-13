@@ -30,7 +30,7 @@ reporter_destroy(struct reporter *rp)
 static struct reporter *
 reporter_create()
 {
-  struct reporter *rp = calloc(1, size_of(*rp));
+  struct reporter *rp = calloc_of_at(rp, 1);
   if (!rp)
     return nullptr;
 
@@ -85,10 +85,9 @@ report(struct reporter *rp, char const *format, ...)
   va_start(ap, format);
 
   if (rp)
-    sb_vappend(&rp->sb, format, ap);
+    discard(sb_vappend(&rp->sb, format, ap));
   else {
     vfprintf(__stream, format, ap);
-    fflush(__stream);
   }
 
   va_end(ap);
@@ -99,7 +98,7 @@ struct_list(reporter_node_list, struct reporter_node);
 
 struct reporter_node {
   struct reporter_tree      *tree;
-  size_t                     depth;
+  usize                      depth;
   struct reporter_node_list  children;
   char                      *message;
   list_node;
@@ -107,13 +106,13 @@ struct reporter_node {
 
 struct reporter_tree {
   struct reporter_node root;
-  size_t               max_depth;
+  usize                max_depth;
 };
 
 struct reporter_tree *
 report_tree(char const *format, ...)
 {
-  struct reporter_tree *tree = calloc(1, size_of(*tree));
+  struct reporter_tree *tree = calloc_of_at(tree, 1);
   struct reporter_node *root;
   va_list               ap;
 
@@ -136,8 +135,15 @@ report_tree(char const *format, ...)
 struct reporter_node *
 report_node(union reporter_tree_or_node parent, char const *format, ...)
 {
-  struct reporter_node *node = calloc(1, size_of(*node));
+  struct reporter_node *node;
   va_list               ap;
+
+  if (!parent.node)
+    return nullptr;
+
+  node = calloc_of_at(node, 1);
+  if (!node)
+    return nullptr;
 
   node->tree = parent.node->tree;
   list_ctor(&node->children);
@@ -170,8 +176,12 @@ void
 report_consume_tree(struct reporter *rp, struct reporter_tree *tree,
                     struct reporter_tree_syntax const *syntax)
 {
-  struct reporter_node *root = &tree->root;
+  struct reporter_node *root;
 
+  if (!tree)
+    return;
+
+  root = &tree->root;
   if (!syntax)
     syntax = &__default_syntax;
 
@@ -180,7 +190,7 @@ report_consume_tree(struct reporter *rp, struct reporter_tree *tree,
 
   if (!list_empty(&root->children)) {
     struct stack_entry   *stack;
-    size_t                depth, i;
+    usize                 depth, i;
     struct reporter_node *parent, *current, *next;
     bool                  last;
 

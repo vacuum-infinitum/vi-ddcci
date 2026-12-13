@@ -10,7 +10,7 @@ typedef u8 ddc_type;
 #define DDC_TYPE_DDC  1
 #define DDC_TYPE_EDDC 2
 
-static __always_inline char const *
+static always_inline char const *
 ddc_type2s(ddc_type type)
 {
   switch (type) {

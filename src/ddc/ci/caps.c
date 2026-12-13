@@ -33,13 +33,14 @@ ddcci_caps_self_parse(struct ddcci_caps *caps)
 
   char const *it   = sv_it_begin(&caps_sv);
   char const *it_e = sv_it_end(&caps_sv);
-  int         root_depth, depth;
+  i32         root_depth, depth;
 
   if (it == it_e)
     return false;
 
   identified = 0;
-  array_ctor_capped(&entries, DDCCI_CAPS_ENTRIES_MIN_COUNT);
+  if (array_ctor_capped(&entries, DDCCI_CAPS_ENTRIES_MIN_COUNT) < 0)
+    return false;
 
   root_depth = 0;
   do {
@@ -72,20 +73,20 @@ ddcci_caps_self_parse(struct ddcci_caps *caps)
     val_e = it++;
     str_range_trim(val_b, val_e);
 
-    tag = emplace_sv_range(tag_b, tag_e);
-    val = emplace_sv_range(val_b, val_e);
+    tag = make_sv_range(tag_b, tag_e);
+    val = make_sv_range(val_b, val_e);
 
     { /* HACKING TIME:
          Some monitors don't conform to specification of capabilities string,
          leaving 'model' entry either without tag or value not enclosed in parentheses.
          So... disgusting piece of code below is here to parse these cases because
          they are not as rare as I would like them to be */
-      size_t cmds_pos = sv_rfind(&tag, "cmds");
+      usize cmds_pos = sv_rfind(&tag, "cmds");
       if (cmds_pos != sv_npos && cmds_pos != 0) {
-        size_t model_pos;
+        usize model_pos;
 
         entry.id    = DDCCI_CAPS_ENTRY_model;
-        entry.tag   = emplace_sv_empty();
+        entry.tag   = make_sv_empty();
         entry.value = sv_lsub(&tag, cmds_pos);
 
         model_pos = sv_find(&entry.value, "model");

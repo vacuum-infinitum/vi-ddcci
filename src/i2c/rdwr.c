@@ -9,8 +9,8 @@
 #include <linux/i2c.h>
 #include <linux/i2c-dev.h>
 
-int
-i2c_read(int fd, void *data, size_t size)
+i32
+i2c_read(i32 fd, void *data, usize size)
 {
   ssize_t rc;
 
@@ -21,11 +21,11 @@ i2c_read(int fd, void *data, size_t size)
   if (rc == -1)
     rc = -errno;
 
-  return (int)(rc);
+  return (i32)(rc);
 }
 
-int
-i2c_write(int fd, void const *data, size_t size)
+i32
+i2c_write(i32 fd, void const *data, usize size)
 {
   ssize_t rc;
 
@@ -36,14 +36,14 @@ i2c_write(int fd, void const *data, size_t size)
   if (rc == -1)
     rc = -errno;
 
-  return (int)(rc);
+  return (i32)(rc);
 }
 
-int
-i2c_transfer(int fd, struct i2c_msg *msgs, size_t nmsgs)
+i32
+i2c_transfer(i32 fd, struct i2c_msg *msgs, usize nmsgs)
 {
   struct i2c_rdwr_ioctl_data data;
-  int                        rc;
+  i32                        rc;
 
   if (nmsgs > I2C_RDWR_IOCTL_MAX_MSGS)
     return -EINVAL;

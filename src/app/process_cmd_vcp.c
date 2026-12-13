@@ -9,11 +9,9 @@
 #include "ddc/ci/vcp_op_struct.h"
 #include "ddc/ci/vcp_op_lut.h"
 
-#include <vi-lib/time.h>
-
 #define __NA "N/A"
 
-static __always_inline char const *
+static always_inline char const *
 __rp_vcp_op_name(struct ddcci_vcp_op const *op)
 {
   if (ddcci_vcp_op_is_std(op))
@@ -29,6 +27,22 @@ static struct reporter_tree_syntax const __not_verbose_rpts = {
   .last_link = "    ",
 };
 
+/* Executes requested VCP operations (`get` or `set`) on a single DDC/CI device:
+   1. Verifies the monitor advertises Get/Set VCP Feature commands in `cmds()`
+      (unless `--force` is active).
+   2. For each requested VCP opcode:
+      - Validates opcode presence, read/write permissions, and eligibility for
+        relative (`+`/`-`) adjustments against `vcp()` capabilities.
+      - Reads the current (and maximum) value via `Get VCP Feature` whenever
+        the control is readable.
+      - Resolves the target value:
+        * Absolute (`=<val>`): validates `[0..max]` (Continuous) or discrete
+          `vcp()` membership (Non-Continuous).
+        * Relative (`=+<val>` / `=-<val>`): clamps arithmetic sum/difference to
+          `[0..max]` for Continuous controls, or steps through discrete `vcp()`
+          values as a circular ring for Non-Continuous controls.
+      - Sends `Set VCP Feature` only if the control is write-only or the new
+        value differs from the current value, then formats the result tree. */
 void
 process_cmd_vcp(struct processor *proc)
 {
@@ -55,20 +69,23 @@ process_cmd_vcp(struct processor *proc)
   rp_tree = report_tree("/dev/i2c-%u", ddcci_dev_num(dev));
   array_for_each(cmd_vcp_it, cmd_vcp) {
     ddcci_vcp_op_code        const  code        = cmd_vcp_it->code;
+    cmd_vcp_set_mode         const  set_mode    = cmd_vcp_it->set_mode;
     u16                      const *set_value   = opt_try_get(&cmd_vcp_it->set_value);
     struct ddcci_caps_vcp_it const *caps_vcp_it = caps_vcp    ? ddcci_caps_vcp_find(caps_vcp, code) : nullptr;
     struct ddcci_vcp_op      const *vcp_op      = caps_vcp_it ? caps_vcp_it->op                     : nullptr;
-    struct string_view       const  nc_values   = caps_vcp_it ? caps_vcp_it->nc_values              : emplace_sv_empty();
+    struct string_view       const  nc_values   = caps_vcp_it ? caps_vcp_it->nc_values              : make_sv_empty();
     struct reporter_node           *rp_vcp_op;
 
     bool continuous     = arg__force() || (vcp_op && ddcci_vcp_op_is_continuous(vcp_op));
     bool non_continuous = arg__force() || (vcp_op && ddcci_vcp_op_is_non_continuous(vcp_op));
     bool readable       = arg__force() || (vcp_op && ddcci_vcp_op_readable(vcp_op));
     bool writable       = arg__force() || (vcp_op && ddcci_vcp_op_writable(vcp_op));
+    bool set_absolute   = set_mode == CMD_VCP_SET_ABS;
 
     u16 cur_value = type_max_v(u16);
     u16 max_value = type_max_v(u16);
-    int rc;
+    u16 new_value;
+    i32 rc;
 
     if (!arg__force()) {
       char const *err = nullptr;
@@ -76,6 +93,13 @@ process_cmd_vcp(struct processor *proc)
       else if (!continuous && !non_continuous) err = "not continuous or non-continuous";
       else if (!readable   && !set_value)      err = "write only";
       else if (!writable   &&  set_value)      err = "read only";
+      else if (!set_absolute) {
+        if (!readable)
+          err = "write only (cannot compute relative value)";
+        else
+        if (non_continuous && sv_empty(&nc_values))
+          err = "missing discrete non-continuous values for relative cycling";
+      }
 
       if (err) {
         rp_vcp_op = report_node(rp_tree, "[0x%02x] control is %s", code, err);
@@ -84,7 +108,6 @@ process_cmd_vcp(struct processor *proc)
     }
 
     if (readable) {
-      msleep(42);
       rc = ddcci_dev_cmd__get_vcp_feature(dev, code, &cur_value, &max_value);
       if (rc < 0) {
         rp_vcp_op = report_node(rp_tree, "[0x%02x] failed to get value; %s (%d)",
@@ -98,7 +121,7 @@ process_cmd_vcp(struct processor *proc)
       goto __verbose;
     }
 
-    if (!arg__force()) {
+    if (!arg__force() && set_absolute) {
       char const *err = nullptr;
       if (continuous && readable) {
         if (*set_value > max_value)
@@ -116,18 +139,48 @@ process_cmd_vcp(struct processor *proc)
       }
     }
 
-    if (!readable || *set_value != cur_value) {
-      msleep(42);
-      rc = ddcci_dev_cmd__set_vcp_feature(dev, code, *set_value);
+    if (set_mode == CMD_VCP_SET_ABS) {
+      new_value = *set_value;
+    } else
+    if (continuous) {
+      if (set_mode == CMD_VCP_SET_INC) {
+        u32 sum   = (u32)(cur_value) + (u32)(*set_value);
+        new_value = (u16)(min(sum, (u32)(max_value)));
+      } else {
+        new_value = cur_value > *set_value
+                  ? cur_value - *set_value
+                  : 0;
+      }
+    } else
+    if (non_continuous && caps_vcp_it) {
+      bool forward = (set_mode == CMD_VCP_SET_INC);
+      if (!ddcci_caps_vcp_it_step_nc_value(caps_vcp_it, cur_value, *set_value, forward, &new_value)) {
+        rp_vcp_op = report_node(rp_tree, "[0x%02x] failed to cycle discrete non-continuous values",
+                                code);
+        goto __verbose;
+      }
+    } else {
+      if (set_mode == CMD_VCP_SET_INC) {
+        u32 sum   = (u32)(cur_value) + (u32)(*set_value);
+        new_value = (u16)(min(sum, (u32)(max_value)));
+      } else {
+        new_value = cur_value > *set_value
+                  ? cur_value - *set_value
+                  : 0;
+      }
+    }
+
+    if (!readable || new_value != cur_value) {
+      rc = ddcci_dev_cmd__set_vcp_feature(dev, code, new_value);
       if (rc < 0) {
         rp_vcp_op = report_node(rp_tree, "[0x%02x] failed to set value %u (0x%02x); %s (%d)",
-                                code, *set_value, *set_value, strerror(-rc), -rc);
+                                code, new_value, new_value, strerror(-rc), -rc);
         goto __verbose;
       }
     }
 
     rp_vcp_op = report_node(rp_tree, "[0x%02x] %u -> %u (0x%02x -> 0x%02x)",
-                            code, cur_value, *set_value, cur_value, *set_value);
+                            code, cur_value, new_value, cur_value, new_value);
 
   __verbose:
     if (arg__verbose()) {

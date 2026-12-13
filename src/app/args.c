@@ -1,22 +1,47 @@
 #include "args.h"
+#include "version.h"
 
 #include <vi-lib/vi-lib.h>
 #include <vi-log/vi-log.h>
 
 #include <vi-lib/misc/argp.h>
 
-#include <unistd.h>
+#include <limits.h>
+#include <sys/stat.h>
+#include <sys/unistd.h>
 
-/* occupied keys:
-   vi-log
-     --log-level 'L'
-     --log-level 'Q' */
+char const *argp_program_version     = VI_DDCCI_NAME " " VI_DDCCI_VERSION_FULL;
+char const *argp_program_bug_address = "<" VI_DDCCI_BUG_ADDRESS ">";
+
+/* Reserved option keys:
+   1. GNU `argp` internal parser keys (`<argp.h>`):
+        ARGP_KEY_ARG     (0)
+        ARGP_KEY_END     (0x1000001)
+        ARGP_KEY_NO_ARGS (0x1000002)
+        ARGP_KEY_INIT    (0x1000003)
+        ARGP_KEY_SUCCESS (0x1000004)
+        ARGP_KEY_ERROR   (0x1000005)
+        ARGP_KEY_ARGS    (0x1000006)
+        ARGP_KEY_FINI    (0x1000007)
+
+   2. GNU `argp` built-in standard options (unless `ARGP_NO_HELP` is set):
+        '?'  (--help)
+        'V'  (--version, claimed automatically when `argp_program_version` is set)
+             (--usage, long-only, key -3)
+
+   3. Child `argp` parsers (`vi-log`, see `<vi-log/vi-log.h>`):
+        'L'  (--log-level)
+        'Q'  (--log-quiet)
+
+   4. Long-only custom keys (`arg_key_custom(i)` -> `0x100 + i`):
+        Must stay in `[0x100 .. 0xFFFF]` so they never collide with printable ASCII
+        short flags (`0x01..0xFF`) or `ARGP_KEY_*` constants (`>= 0x1000000`). */
 
 #define arg_key_custom(i)           (0x100 + (i))
 
-#define ARG_KEY_PROBE               'P'
-#define ARG_KEY_CAPABILITIES        'C'
-#define ARG_KEY_VCP                 'V'
+#define ARG_KEY_PROBE               arg_key_custom(0)
+#define ARG_KEY_CAPABILITIES        arg_key_custom(1)
+#define ARG_KEY_VCP                 arg_key_custom(2)
 
 #define ARG_KEY_LUMINANCE           'l'
 #define ARG_KEY_BRIGHTNESS          'b'
@@ -29,18 +54,18 @@
 #define ARG_KEY_FORCE               'f'
 #define ARG_KEY_VERBOSE             'v'
 
-#define ARG_KEY_NO_CACHE            arg_key_custom(0)
-#define ARG_KEY_CACHE_PREFIX        arg_key_custom(1)
+#define ARG_KEY_NO_CACHE            arg_key_custom(3)
+#define ARG_KEY_CACHE_PREFIX        arg_key_custom(4)
 
-static struct i2c_num_array  __dev_nums     = {0};
-static cmd_code              __cmd_code     = CMD_NONE;
-static struct cmd_vcp        __cmd_vcp      = {0};
-static size_t                __jobs         = {0};
-static bool                  __force        = false;
-static bool                  __verbose      = false;
-static bool                  __no_cache     = false;
-static char                 *__cache_prefix = nullptr;
-
+static struct i2c_num_array  __dev_nums               = {0};
+static cmd_code              __cmd_code               = CMD_NONE;
+static struct cmd_vcp        __cmd_vcp                = {0};
+static usize                 __jobs                   = {0};
+static bool                  __force                  = false;
+static bool                  __verbose                = false;
+static bool                  __no_cache               = false;
+static char                 *__cache_prefix           = nullptr;
+static char                  __home_cache_s[PATH_MAX] = {0};
 
 struct i2c_num_array const *
 arg__dev_nums()
@@ -60,7 +85,7 @@ arg__cmd_vcp()
   return &__cmd_vcp;
 }
 
-size_t
+usize
 arg__jobs()
 {
   return __jobs;
@@ -85,10 +110,12 @@ arg__cache_prefix()
 }
 
 #ifndef NDEBUG
+#include <vi-lib/utility/string_builder.h>
+
 static inline char const *
-__cmd_code_s()
+__cmd_code_s(cmd_code code)
 {
-  switch (__cmd_code) {
+  switch (code) {
     case CMD_PROBE:        return "probe";
     case CMD_CAPABILITIES: return "capabilities";
     case CMD_VCP:          return "vcp";
@@ -96,54 +123,69 @@ __cmd_code_s()
   }
 }
 
-static void
-args_debug(int x __unused)
+static inline char const *
+__cmd_vcp_set_mode_s(cmd_vcp_set_mode mode)
 {
-  int indent = 0;
-#define IndentEnter ++indent
-#define IndentLeave --indent
-#define LogD_indent(format, args...) \
-  LogD("%*s" format, (indent * 4), "", ##args)
+  switch (mode) {
+    case CMD_VCP_SET_INC: return "+";
+    case CMD_VCP_SET_DEC: return "-";
+    case CMD_VCP_SET_ABS:
+    default:              return "";
+  }
+}
+
+static void
+args_debug()
+{
+  struct string_builder sb;
+  struct string_view    sv;
+
+  if (log_level_current() < LOG_LEVEL_DBG || log_quiet())
+    return;
+
+  if (sb_ctor(&sb) < 0)
+    return;
+
+  discard(sb_append(&sb, "parsed arguments:\n"));
+  discard(sb_append(&sb, "  cmd_code:     %s\n", __cmd_code_s(__cmd_code)));
+  discard(sb_append(&sb, "  jobs:         %zu\n", __jobs));
+  discard(sb_append(&sb, "  force:        %s\n", bool2s(__force)));
+  discard(sb_append(&sb, "  verbose:      %s\n", bool2s(__verbose)));
+  discard(sb_append(&sb, "  no_cache:     %s\n", bool2s(__no_cache)));
+  discard(sb_append(&sb, "  cache_prefix: %s\n", __cache_prefix ?: "<empty>"));
 
   if (array_empty(&__dev_nums)) {
-    LogD_indent("i2c_devs: <empty>");
+    discard(sb_append(&sb, "  i2c_devs:     <empty>\n"));
   } else {
-    LogD_indent("i2c_devs:");
-    IndentEnter; {
-      i2c_num *dev_num;
-      array_for_each(dev_num, &__dev_nums) {
-        LogD_indent("/dev/i2c-%u", *dev_num);
-      }
-    IndentLeave; }
+    i2c_num const *dev_num;
+    discard(sb_append(&sb, "  i2c_devs:\n"));
+    array_for_each(dev_num, &__dev_nums)
+      discard(sb_append(&sb, "    /dev/i2c-%u\n", *dev_num));
   }
-
-  LogD_indent("cmd_code: %s", __cmd_code_s());
 
   if (array_empty(&__cmd_vcp)) {
-    LogD_indent("cmd_vcps: <empty>");
+    discard(sb_append(&sb, "  cmd_vcps:     <empty>"));
   } else {
-    LogD_indent("cmd_vcps:");
-    IndentEnter; {
-      struct cmd_vcp_op *op;
-      array_for_each(op, &__cmd_vcp) {
-        u16 *value;
-        if ((value = opt_try_get(&op->set_value)))
-          LogD_indent("set 0x%02x to %u", op->code, *value);
-        else
-          LogD_indent("get 0x%02x", op->code);
-      }
-    IndentLeave; }
+    struct cmd_vcp_op const *op;
+    discard(sb_append(&sb, "  cmd_vcps:\n"));
+    array_for_each(op, &__cmd_vcp) {
+      u16 const *value = opt_try_get(&op->set_value);
+      if (value)
+        discard(sb_append(&sb, "    [0x%02x] set %s%u (0x%04x)\n",
+                          op->code, __cmd_vcp_set_mode_s(op->set_mode), *value, *value));
+      else
+        discard(sb_append(&sb, "    [0x%02x] get\n", op->code));
+    }
   }
 
-  LogD_indent("verbose: %s", bool2s(__verbose));
-  LogD_indent("cache_prefix: \"%s\"", __cache_prefix ?: "<empty>");
+  sv = sb_view(&sb);
+  sv_rtrim(&sv);
+  LogD("%.*s", sv_pr_arg(&sv));
 
-#undef LogD_indent
-#undef IndentLeave
-#undef IndentEnter
+  sb_dtor(&sb);
 }
 #else
-#define args_debug(...) discard(__VA_ARGS__)
+#define args_debug() noop()
 #endif
 
 static void
@@ -204,6 +246,49 @@ __cache_postprocess(struct argp_state *state)
     return;
   }
 
+  while (!__cache_prefix && (tmp = getenv("XDG_CACHE_HOME"))) {
+    if (tmp[0] != '/') {
+      LogW("XDG_CACHE_HOME was ignored: is not an absolute path");
+      break;
+    }
+    if (access(tmp, W_OK | R_OK) == -1) {
+      LogW("XDG_CACHE_HOME was ignored: can't read/write, or it doesn't exist");
+      break;
+    }
+
+    __cache_prefix = tmp;
+    return;
+  }
+
+  while (!__cache_prefix && (tmp = getenv("HOME"))) {
+    i32 n;
+
+    if (tmp[0] != '/') {
+      LogW("HOME was ignored: is not an absolute path");
+      break;
+    }
+
+    n = snprintf(__home_cache_s, size_of(__home_cache_s), "%s/.cache", tmp);
+    if (n < 0 || (usize)(n) >= size_of(__home_cache_s)) {
+      LogW("HOME/.cache path exceeds PATH_MAX, ignored");
+      break;
+    }
+
+    if (mkdir(__home_cache_s, 0755) == -1 && errno != EEXIST) {
+      LogW("failed to create \"%s\": %s", __home_cache_s, strerror(errno));
+      break;
+    }
+
+    if (access(__home_cache_s, W_OK | R_OK) == -1) {
+      LogW("\"%s\" was ignored: can't read/write, or is not a directory",
+           __home_cache_s);
+      break;
+    }
+
+    __cache_prefix = __home_cache_s;
+    return;
+  }
+
   while (!__cache_prefix && (tmp = getenv("TMPDIR"))) {
     if (tmp[0] != '/') {
       LogW("TMPDIR was ignored: is not an absolute path");
@@ -233,7 +318,7 @@ __cache_postprocess(struct argp_state *state)
 }
 
 static error_t
-args_parser(int key, char *arg, struct argp_state *state)
+args_parser(i32 key, char *arg, struct argp_state *state)
 {
   switch (key) {
     case ARG_KEY_PROBE:
@@ -244,20 +329,20 @@ args_parser(int key, char *arg, struct argp_state *state)
       __cmd_code_set(state, CMD_CAPABILITIES);
       break;
 
-    case ARG_KEY_VCP:                 fallthrough;
-    case ARG_KEY_LUMINANCE:           fallthrough;
-    case ARG_KEY_BRIGHTNESS:          fallthrough;
-    case ARG_KEY_COLOR_PRESET:        fallthrough;
-    case ARG_KEY_DISPLAY_APPLICATION: fallthrough;
-    case ARG_KEY_CONTRAST:   {
-      struct cmd_vcp_op arg_vcp;
-      char          *arg_set_value;
+    case ARG_KEY_VCP:                 __fallthrough;
+    case ARG_KEY_LUMINANCE:           __fallthrough;
+    case ARG_KEY_BRIGHTNESS:          __fallthrough;
+    case ARG_KEY_COLOR_PRESET:        __fallthrough;
+    case ARG_KEY_DISPLAY_APPLICATION: __fallthrough;
+    case ARG_KEY_CONTRAST: {
+      struct cmd_vcp_op  arg_vcp;
+      char              *arg_set_value;
 
       __cmd_code_set(state, CMD_VCP);
 
       if (key == ARG_KEY_VCP) {
         umax code;
-        int  rc;
+        i32  rc;
 
         if ((arg_set_value = strchr(arg, '='))) {
           if (!*(arg_set_value + 1))
@@ -274,7 +359,7 @@ args_parser(int key, char *arg, struct argp_state *state)
         arg_vcp.code = code;
       } else {
         switch (key) {
-          case ARG_KEY_LUMINANCE:  fallthrough;
+          case ARG_KEY_LUMINANCE:  __fallthrough;
           case ARG_KEY_BRIGHTNESS:
             arg_vcp.code = 0x10;
             break;
@@ -291,11 +376,30 @@ args_parser(int key, char *arg, struct argp_state *state)
         arg_set_value = arg;
       }
 
-      if (!arg_set_value)
+      if (!arg_set_value) {
+        arg_vcp.set_mode = CMD_VCP_SET_ABS;
         opt_reset(&arg_vcp.set_value);
-      else {
+      } else {
         umax set_value;
-        int  rc;
+        i32  rc;
+
+        switch (*arg_set_value) {
+          case '+': {
+            arg_vcp.set_mode = CMD_VCP_SET_INC;
+            ++arg_set_value;
+          } break;
+          case '-': {
+            arg_vcp.set_mode = CMD_VCP_SET_DEC;
+            ++arg_set_value;
+          } break;
+          default: {
+            arg_vcp.set_mode = CMD_VCP_SET_ABS;
+          } break;
+        }
+
+        if (!*arg_set_value)
+          argp_error(state, "vcp set value can't be empty");
+
         if ((rc = strtoumax_in_range(&set_value, arg_set_value, 0, 0, 0xFFFF)) < 0)
           argp_error(state,
             (rc == -EINVAL) ? "vcp set value is invalid" :
@@ -309,6 +413,7 @@ args_parser(int key, char *arg, struct argp_state *state)
         struct cmd_vcp_op *vcp;
         array_for_each(vcp, &__cmd_vcp) {
           if (vcp->code == arg_vcp.code) {
+            vcp->set_mode = arg_vcp.set_mode;
             opt_swap(&vcp->set_value, &arg_vcp.set_value);
             break;
           }
@@ -320,7 +425,7 @@ args_parser(int key, char *arg, struct argp_state *state)
 
     case ARG_KEY_DEVICE: {
       umax  dev_num;
-      int   rc;
+      i32   rc;
       if ((rc = strtoumax_in_range(&dev_num, arg, 10, 0, I2C_NUM_MAX)) < 0)
         argp_error(state,
           (rc == -EINVAL) ? "device number is invalid" :
@@ -332,13 +437,13 @@ args_parser(int key, char *arg, struct argp_state *state)
 
     case ARG_KEY_JOBS: {
       umax jobs;
-      int  rc;
-      if ((rc = strtoumax_in_range(&jobs, arg, 10, 0, UINTMAX_MAX)) < 0)
+      i32  rc;
+      if ((rc = strtoumax_in_range(&jobs, arg, 10, 0, SIZE_MAX)) < 0)
         argp_error(state,
           (rc == -EINVAL) ? "jobs number is invalid" :
-          (rc == -ERANGE) ? "jobs number is out of range [0..UMAX_MAX]" :
+          (rc == -ERANGE) ? "jobs number is out of range [0..SIZE_MAX]" :
                             "jobs number parsing error");
-      __jobs = (size_t)(jobs);
+      __jobs = (usize)(jobs);
     } break;
 
     case ARG_KEY_FORCE:
@@ -355,7 +460,7 @@ args_parser(int key, char *arg, struct argp_state *state)
 
     case ARG_KEY_CACHE_PREFIX: {
       if (arg[0] != '/')
-        argp_error(state, "cache prefix must be an absoulte path");
+        argp_error(state, "cache prefix must be an absolute path");
 
       if (access(arg, W_OK | R_OK) == -1)
         argp_error(state, "can't read/write at specified "
@@ -382,7 +487,7 @@ args_parser(int key, char *arg, struct argp_state *state)
 }
 
 void
-args_init(int argc, char **argv)
+args_init(i32 argc, char **argv)
 {
 #define next_group __LINE__
 #define same_group 0
@@ -391,15 +496,12 @@ args_init(int argc, char **argv)
     argp_options_group("COMMANDS", next_group),
       { "probe", ARG_KEY_PROBE,
         nullptr, 0,
-        "Prints \"/dev/i2c-*\" device(-s) that have "
-        "DDC/CI support. "
-        "For --verbose also prints some info from "
-        "EDID Base Block.",
+        "List /dev/i2c-* buses supporting DDC/CI (includes EDID info with -v).",
         same_group },
 
       { "caps", ARG_KEY_CAPABILITIES,
         nullptr, 0,
-        "Prints DDC/CI capability string(-s).",
+        "Print raw DDC/CI capabilities (parsed details with -v).",
         next_group },
       { "capabilities", 0,
         nullptr, OPTION_ALIAS,
@@ -407,15 +509,15 @@ args_init(int argc, char **argv)
         same_group },
 
       { "vcp", ARG_KEY_VCP,
-        "<op_code>[=<set_value>]", 0,
-        "Either prints current and maximum values, "
-        "or sets current value to <set_value> for <op_code>.",
+        "<code[=val]>", 0,
+        "Get or set VCP feature <code>. "
+        "Prefix <val> with '+' or '-' for relative adjustment.",
         next_group },
 
     argp_options_group("COMMAND ALIASES", next_group),
       { "luminance", ARG_KEY_LUMINANCE,
         "<val>", OPTION_ARG_OPTIONAL,
-        "Alias for \"--vcp 0x10[=<val>]\"",
+        "Get or set luminance / brightness (VCP 0x10).",
         same_group },
       { "brightness", ARG_KEY_BRIGHTNESS,
         nullptr, OPTION_ALIAS,
@@ -424,54 +526,49 @@ args_init(int argc, char **argv)
 
       { "contrast", ARG_KEY_CONTRAST,
         "<val>", OPTION_ARG_OPTIONAL,
-        "Alias for \"--vcp 0x12[=<val>]\"",
+        "Get or set contrast (VCP 0x12).",
         next_group },
 
       { "color-preset", ARG_KEY_COLOR_PRESET,
         "<val>", OPTION_ARG_OPTIONAL,
-        "Alias for \"--vcp 0x14[=<val>]\"",
+        "Get or set color preset (VCP 0x14).",
         next_group },
 
       { "display-application", ARG_KEY_DISPLAY_APPLICATION,
         "<val>", OPTION_ARG_OPTIONAL,
-        "Alias for \"--vcp 0xDC[=<val>]\"",
+        "Get or set display application mode (VCP 0xDC).",
         next_group },
 
     argp_options_group("OPTIONS", next_group),
       { "device", ARG_KEY_DEVICE,
         "<num>", 0,
-        "Specifies \"/dev/i2c-<num>\" device to work with.\n"
-        "Default behaviour is to work with every device "
-        "that supports DDC/CI.",
+        "Target /dev/i2c-<num>; repeatable (default: all DDC/CI devices).",
         same_group },
 
       { "jobs", ARG_KEY_JOBS,
         "<jobs>", 0,
-        "Specifies the number of jobs to run simultaneously.",
-        next_group, },
+        "Max concurrent worker threads (default: CPU count).",
+        next_group },
 
       { "force", ARG_KEY_FORCE,
         nullptr, 0,
-        "Ignore cache, all safety checks, and try to execute "
-        "DDC/CI command forcefully. ",
-        next_group, },
+        "Bypass cache and VCP capability/range safety checks.",
+        next_group },
 
       { "verbose", ARG_KEY_VERBOSE,
         nullptr, 0,
-        "Print verbose output.",
-        next_group, },
+        "Show detailed output (EDID, VCP names, and value ranges).",
+        next_group },
 
       { "no-cache", ARG_KEY_NO_CACHE,
         nullptr, 0,
-        "Disables caching entirely.",
+        "Disable reading and writing the capabilities cache.",
         next_group },
 
       { "cache-prefix", ARG_KEY_CACHE_PREFIX,
         "<dir>", 0,
-        "Specifies prefix path for cache directory.\n"
-        "Each cache entry is a directory named "
-        "\"i2c-<num>\" that contains sysfs-like property-files.",
-        next_group, },
+        "Base directory for capabilities cache (default: $XDG_CACHE_HOME or ~/.cache).",
+        next_group },
 
     argp_option_sentinel()
   };
@@ -489,13 +586,16 @@ args_init(int argc, char **argv)
     .parser   = args_parser,
     .children = children,
     .args_doc = "<COMMAND>",
+    .doc      = "Control external monitor settings (brightness, contrast, color presets, "
+                "and VCP features) via the VESA DDC/CI protocol over Linux /dev/i2c-* buses.",
   };
 
-  array_ctor_capped(&__dev_nums, 8);
-  array_ctor_capped(&__cmd_vcp,  8);
+
+  discard(array_ctor_capped(&__dev_nums, 8));
+  discard(array_ctor_capped(&__cmd_vcp,  8));
 
   argp_parse(&argp, argc, argv, 0, 0, nullptr);
-  args_debug(0);
+  args_debug();
 }
 
 void

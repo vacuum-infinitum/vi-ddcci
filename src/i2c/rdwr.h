@@ -30,8 +30,8 @@ struct i2c_msg;
   `sequence : S Addr Rd [A] [Data] A [Data] A ... A [Data] NA P`
 
   @returns The number of bytes read or a negative errno on failure. */
-int
-i2c_read(int fd, void *data, size_t size);
+i32
+i2c_read(i32 fd, void *data, usize size);
 
 /* Simple send operation.
    Implemented by kernel as `i2c_master_recv()`.
@@ -40,8 +40,8 @@ i2c_read(int fd, void *data, size_t size);
   `sequence : S Addr Wr [A] Data [A] Data [A] ... [A] Data [A] P`
 
   @returns The number of bytes sent or a negative errno on failure. */
-int
-i2c_write(int fd, void const *data, size_t size);
+i32
+i2c_write(i32 fd, void const *data, usize size);
 
 /* Combined transaction that groups read/write operations.
    For each message before last a stop condition P is replaced
@@ -52,7 +52,7 @@ i2c_write(int fd, void const *data, size_t size);
   `msg[1] : S Addr Wr [A] Data [A]`
   `...`
   `msg[n] : S Addr Rd/Wr [A] ... P` */
-int
-i2c_transfer(int fd, struct i2c_msg *msgs, size_t nmsgs);
+i32
+i2c_transfer(i32 fd, struct i2c_msg *msgs, usize nmsgs);
 
 #endif // __I2C__RDWR_H

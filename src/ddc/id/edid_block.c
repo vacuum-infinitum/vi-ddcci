@@ -3,7 +3,7 @@
 
 #include <vi-lib/vi-lib.h>
 
-int
+i32
 edid_block_checksum(struct edid_block *block)
 {
   u16 c = 0;

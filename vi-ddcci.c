@@ -10,20 +10,20 @@
 #include <pthread.h>
 #include <sched.h>
 
-static size_t
+static usize
 cpu_count()
 {
   cpu_set_t set;
-  size_t    count;
+  usize    count;
 
   if (sched_getaffinity(0, size_of(set), &set) == -1)
     return 1;
 
 #ifdef CPU_COUNT
-  count = (size_t)(CPU_COUNT(&set));
+  count = (usize)(CPU_COUNT(&set));
 #else
   count = 0;
-  for (size_t i = 0; i < CPU_SETSIZE; ++i)
+  for (usize i = 0; i < CPU_SETSIZE; ++i)
     if (CPU_ISSET(i, &set))
       ++count;
 #endif
@@ -44,6 +44,15 @@ struct worker {
   list_node;
 };
 
+static void
+worker_dtor(struct worker *w)
+{
+  if (!w)
+    return;
+
+  list_dtor(&w->batch);
+}
+
 static void *
 worker_routine(void *arg)
 {
@@ -62,9 +71,9 @@ static void
 process()
 {
   struct i2c_num_array const *nums          = arg__dev_nums();
-  size_t               const  n_nums        = array_size(nums);
-  size_t               const  n_jobs        = arg__jobs() ?: cpu_count();
-  size_t               const  n_workers_max = min(n_nums, n_jobs);
+  usize                const  n_nums        = array_size(nums);
+  usize                const  n_jobs        = arg__jobs() ?: cpu_count();
+  usize                const  n_workers_max = min(n_nums, n_jobs);
 
   LogD("dev nums count:    %zu", n_nums);
   LogD("jobs count:        %zu", n_jobs);
@@ -73,7 +82,7 @@ process()
   if (n_workers_max == 1) {
     LogD("sync process...");
 
-    for (size_t i = 0; i < n_nums; ++i) {
+    for (usize i = 0; i < n_nums; ++i) {
       i2c_num          num = array_at(nums, i);
       struct processor proc;
 
@@ -84,12 +93,13 @@ process()
       processor_fini(&proc);
     }
   } else {
-    list(struct worker) workers = list_init(&workers);
-    struct worker      *worker  = nullptr;
+    list(struct worker) workers       = list_init(&workers);
+    struct worker      *worker        = nullptr;
+    bool                sync_fallback = false;
 
     LogD("async process...");
 
-    for (size_t i = 0, w = 0; i < n_nums; ++i) {
+    for (usize i = 0, w = 0; i < n_nums; ++i) {
       i2c_num          num = array_at(nums, i);
       struct processor proc;
 
@@ -103,10 +113,7 @@ process()
         list_insert_prev(&workers, worker);
         ++w;
       } else {
-        if (list_entry_get_is_head(next, &workers, worker))
-          worker = list_first(&workers);
-        else
-          worker = list_entry_next(&workers, worker);
+        worker = list_entry_next(&workers, worker) ?: list_first(&workers);
       }
 
       proc.rp = worker->rp;
@@ -114,10 +121,22 @@ process()
     }
 
     list_for_each_next(worker, &workers) {
-      worker->talive = true;
-      if (pthread_create(&worker->tid, nullptr, worker_routine, worker) < 0) {
+      i32 rc = pthread_create(&worker->tid, nullptr, worker_routine, worker);
+      if (rc != 0) {
+        LogErrno("pthread_create failure", rc);
         worker->talive = false;
+        sync_fallback  = true;
         continue;
+      }
+
+      worker->talive = true;
+    }
+
+    if (sync_fallback) {
+      LogW("sync fallback process...");
+      list_for_each_next(worker, &workers) {
+        if (!worker->talive)
+          worker_routine(worker);
       }
     }
 
@@ -129,12 +148,12 @@ process()
       worker->talive = false;
     }
 
-    list_dtor(&workers);
+    list_dtor_custom(&workers, worker_dtor);
   }
 }
 
-int
-main(int argc, char **argv)
+i32
+main(i32 argc, char **argv)
 {
   args_init(argc, argv);
   cache_init(arg__cache_prefix());

@@ -15,6 +15,6 @@
 #define dev_log_errno(dev, fmt, err, ...)    \
   dev_loge(dev, fmt ": %s (%d)",             \
            ##__VA_ARGS__,                    \
-           strerror((int)(err)), (int)(err))
+           strerror((i32)(err)), (i32)(err))
 
 #endif // __DDC__DEV_LOG_H

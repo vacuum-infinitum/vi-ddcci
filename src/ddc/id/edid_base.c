@@ -11,13 +11,13 @@
     { 1, 4 }, /* E-EDID Standard rA.2 */ \
   }
 
-int
+i32
 edid_base_validate(struct edid_base *edid)
 {
   u8               const header[]   = EDID_BASE_HEADER;
   struct {u8 v,r;} const versions[] = EDID_VERSION_SUPPORT;
-  size_t           const nversions  = count_of(versions);
-  size_t                 i;
+  usize            const nversions  = count_of(versions);
+  usize                  i;
 
   if (memcmp(edid->header, header, size_of(edid->header)))
     return -EINVAL;

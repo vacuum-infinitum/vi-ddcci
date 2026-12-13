@@ -25,11 +25,11 @@ i2c_dev_is_open(struct i2c_dev *dev)
 
 #include <vi-log/vi-log.h>
 
-static int
+static i32
 i2c_dev_open(struct i2c_dev *dev, i2c_num num)
 {
   char path[I2C_DEV_STR_LEN + 1];
-  int  rc, fd;
+  i32  rc, fd;
 
   if (i2c_dev_is_open(dev))
     return 0;
@@ -57,17 +57,17 @@ i2c_dev_close(struct i2c_dev *dev)
   dev->fd = -1;
 }
 
-static inline int
+static inline i32
 i2c_dev_init_funcs(struct i2c_dev *dev)
 {
   assert(i2c_dev_is_open(dev));
   return i2c_get_functionality(dev->fd, &dev->funcs);
 }
 
-int
+i32
 i2c_dev_ctor(struct i2c_dev *dev, i2c_num num)
 {
-  int rc = 0;
+  i32 rc = 0;
 
   memzero(dev);
 
@@ -94,10 +94,10 @@ i2c_dev_dtor(struct i2c_dev *dev)
   memzero(dev);
 }
 
-int
+i32
 __i2c_dev_enslave(struct i2c_dev *dev, i2c_addr addr, bool busy_check)
 {
-  int rc;
+  i32 rc;
 
   assert(i2c_dev_is_open(dev));
 
@@ -112,11 +112,11 @@ __i2c_dev_enslave(struct i2c_dev *dev, i2c_addr addr, bool busy_check)
   return rc;
 }
 
-int
+i32
 i2c_dev_read(struct i2c_dev *dev, i2c_addr addr,
-             void *data, size_t size)
+             void *data, usize size)
 {
-  int rc;
+  i32 rc;
 
   assert(i2c_dev_is_open(dev));
 
@@ -127,11 +127,11 @@ i2c_dev_read(struct i2c_dev *dev, i2c_addr addr,
   return i2c_read(dev->fd, data, size);
 }
 
-int
+i32
 i2c_dev_write(struct i2c_dev *dev, i2c_addr addr,
-              void const *data, size_t size)
+              void const *data, usize size)
 {
-  int rc;
+  i32 rc;
 
   assert(i2c_dev_is_open(dev));
 
@@ -142,8 +142,8 @@ i2c_dev_write(struct i2c_dev *dev, i2c_addr addr,
   return i2c_write(dev->fd, data, size);
 }
 
-int
-i2c_dev_transfer(struct i2c_dev *dev, struct i2c_msg *msgs, size_t nmsgs)
+i32
+i2c_dev_transfer(struct i2c_dev *dev, struct i2c_msg *msgs, usize nmsgs)
 {
   assert(i2c_dev_is_open(dev));
   return i2c_transfer(dev->fd, msgs, nmsgs);

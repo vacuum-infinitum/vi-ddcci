@@ -6,12 +6,12 @@
 #include <linux/i2c.h>
 #include <linux/i2c-dev.h>
 
-int
-i2c_smbus(int fd, u8 read_write, u8 command, u32 size,
+i32
+i2c_smbus(i32 fd, u8 read_write, u8 command, u32 size,
           union i2c_smbus_data *data)
 {
   struct i2c_smbus_ioctl_data arg;
-  int                         rc;
+  i32                         rc;
 
   arg.read_write = read_write;
   arg.command    = command;
@@ -25,18 +25,18 @@ i2c_smbus(int fd, u8 read_write, u8 command, u32 size,
   return rc;
 }
 
-int
-i2c_smbus_write_quick(int fd, u8 value)
+i32
+i2c_smbus_write_quick(i32 fd, u8 value)
 {
   return i2c_smbus(fd, value, 0,
                    I2C_SMBUS_QUICK, nullptr);
 }
 
-int
-i2c_smbus_read_byte(int fd, u8 *result)
+i32
+i2c_smbus_read_byte(i32 fd, u8 *result)
 {
   union i2c_smbus_data data;
-  int                  rc;
+  i32                  rc;
 
   rc = i2c_smbus(fd, I2C_SMBUS_READ, 0,
                  I2C_SMBUS_BYTE, &data);
@@ -47,18 +47,18 @@ i2c_smbus_read_byte(int fd, u8 *result)
   return 0;
 }
 
-int
-i2c_smbus_write_byte(int fd, u8 value)
+i32
+i2c_smbus_write_byte(i32 fd, u8 value)
 {
   return i2c_smbus(fd, I2C_SMBUS_WRITE, value,
                    I2C_SMBUS_BYTE, nullptr);
 }
 
-int
-i2c_smbus_read_byte_data(int fd, u8 command, u8 *result)
+i32
+i2c_smbus_read_byte_data(i32 fd, u8 command, u8 *result)
 {
   union i2c_smbus_data data;
-  int                  rc;
+  i32                  rc;
 
   rc = i2c_smbus(fd, I2C_SMBUS_READ, command,
                  I2C_SMBUS_BYTE_DATA, &data);
@@ -69,8 +69,8 @@ i2c_smbus_read_byte_data(int fd, u8 command, u8 *result)
   return 0;
 }
 
-int
-i2c_smbus_write_byte_data(int fd, u8 command, u8 value)
+i32
+i2c_smbus_write_byte_data(i32 fd, u8 command, u8 value)
 {
   union i2c_smbus_data data;
 
@@ -79,11 +79,11 @@ i2c_smbus_write_byte_data(int fd, u8 command, u8 value)
                    I2C_SMBUS_BYTE_DATA, &data);
 }
 
-int
-i2c_smbus_read_word_data(int fd, u8 command, u16 *result)
+i32
+i2c_smbus_read_word_data(i32 fd, u8 command, u16 *result)
 {
   union i2c_smbus_data data;
-  int                  rc;
+  i32                  rc;
 
   rc = i2c_smbus(fd, I2C_SMBUS_READ, command,
                  I2C_SMBUS_BYTE_DATA, &data);
@@ -94,8 +94,8 @@ i2c_smbus_read_word_data(int fd, u8 command, u16 *result)
   return 0;
 }
 
-int
-i2c_smbus_write_word_data(int fd, u8 command, u16 value)
+i32
+i2c_smbus_write_word_data(i32 fd, u8 command, u16 value)
 {
   union i2c_smbus_data data;
 
@@ -104,11 +104,11 @@ i2c_smbus_write_word_data(int fd, u8 command, u16 value)
                    I2C_SMBUS_WORD_DATA, &data);
 }
 
-int
-i2c_smbus_process_call(int fd, u8 command, u16 value, u16 *result)
+i32
+i2c_smbus_process_call(i32 fd, u8 command, u16 value, u16 *result)
 {
   union i2c_smbus_data data;
-  int                  rc;
+  i32                  rc;
 
   data.word = value;
   rc = i2c_smbus(fd, I2C_SMBUS_WRITE, command,
@@ -120,11 +120,11 @@ i2c_smbus_process_call(int fd, u8 command, u16 value, u16 *result)
   return 0;
 }
 
-int
-i2c_smbus_read_block_data(int fd, u8 command, u8 *results)
+i32
+i2c_smbus_read_block_data(i32 fd, u8 command, u8 *results)
 {
   union i2c_smbus_data data;
-  int                  rc, i;
+  i32                  rc, i;
 
   rc = i2c_smbus(fd, I2C_SMBUS_READ, command,
                  I2C_SMBUS_BLOCK_DATA, &data);
@@ -137,12 +137,12 @@ i2c_smbus_read_block_data(int fd, u8 command, u8 *results)
   return data.block[0];
 }
 
-int
-i2c_smbus_write_block_data(int fd, u8 command, u8 count,
+i32
+i2c_smbus_write_block_data(i32 fd, u8 command, u8 count,
                            u8 const *values)
 {
   union i2c_smbus_data data;
-  int                  rc, i;
+  i32                  rc, i;
 
   if (count > I2C_SMBUS_BLOCK_MAX)
     count = I2C_SMBUS_BLOCK_MAX;
@@ -159,12 +159,12 @@ i2c_smbus_write_block_data(int fd, u8 command, u8 count,
   return count;
 }
 
-int
-i2c_smbus_block_process_call(int fd, u8 command, u8 count,
+i32
+i2c_smbus_block_process_call(i32 fd, u8 command, u8 count,
                              u8 *values_results)
 {
   union i2c_smbus_data data;
-  int                  rc, i;
+  i32                  rc, i;
 
   if (count > I2C_SMBUS_BLOCK_MAX)
     count = I2C_SMBUS_BLOCK_MAX;
@@ -184,12 +184,12 @@ i2c_smbus_block_process_call(int fd, u8 command, u8 count,
   return data.block[0];
 }
 
-int
-i2c_smbus_read_i2c_block_data(int fd, u8 command, u8 count,
+i32
+i2c_smbus_read_i2c_block_data(i32 fd, u8 command, u8 count,
                               u8 *results)
 {
   union i2c_smbus_data data;
-  int                  rc, i;
+  i32                  rc, i;
 
   if (count > I2C_SMBUS_BLOCK_MAX)
     count = I2C_SMBUS_BLOCK_MAX;
@@ -208,12 +208,12 @@ i2c_smbus_read_i2c_block_data(int fd, u8 command, u8 count,
   return data.block[0];
 }
 
-int
-i2c_smbus_write_i2c_block_data(int fd, u8 command, u8 count,
+i32
+i2c_smbus_write_i2c_block_data(i32 fd, u8 command, u8 count,
                                u8 const *values)
 {
   union i2c_smbus_data data;
-  int                  rc, i;
+  i32                  rc, i;
 
   if (count > I2C_SMBUS_BLOCK_MAX)
     count = I2C_SMBUS_BLOCK_MAX;

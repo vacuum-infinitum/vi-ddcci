@@ -5,16 +5,16 @@
 
 struct ddc_dev;
 
-int
+i32
 ddc_dev_ctor(struct ddc_dev *dev, i2c_num num);
 
 void
 ddc_dev_dtor(struct ddc_dev *dev);
 
-int
+i32
 ddc_dev_init_id_base(struct ddc_dev *dev);
 
-int
+i32
 ddc_dev_init_id_extensions(struct ddc_dev *dev);
 
 #endif // __DDC__DEV_H

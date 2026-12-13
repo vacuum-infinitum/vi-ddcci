@@ -18,7 +18,7 @@
   ((addr) >= I2C_ADDR_7BIT_MIN_STRICT &&    \
    (addr) <= I2C_ADDR_7BIT_MAX_STRICT)
 
-int
+i32
 i2c_check_7bit_addr_validity(i2c_addr addr, bool strict)
 {
   if (!(strict
@@ -29,10 +29,10 @@ i2c_check_7bit_addr_validity(i2c_addr addr, bool strict)
   return 0;
 }
 
-int
-i2c_get_functionality(int fd, i2c_funcs *funcs)
+i32
+i2c_get_functionality(i32 fd, i2c_funcs *funcs)
 {
-  int rc;
+  i32 rc;
 
   rc = ioctl(fd, I2C_FUNCS, funcs);
   if (rc == -1)
@@ -41,10 +41,10 @@ i2c_get_functionality(int fd, i2c_funcs *funcs)
   return rc;
 }
 
-int
-i2c_enslave(int fd, i2c_addr addr, bool busy_check, bool strict_addr)
+i32
+i2c_enslave(i32 fd, i2c_addr addr, bool busy_check, bool strict_addr)
 {
-  int rc;
+  i32 rc;
 
   rc = i2c_check_7bit_addr_validity(addr, strict_addr);
   if (rc < 0)

@@ -11,13 +11,13 @@ cache_init(char const *prefix);
 void
 cache_fini();
 
-int
+i32
 cache_load(struct ddcci_dev *dev);
 
-int
+i32
 cache_store(struct ddcci_dev *dev);
 
-int
+i32
 cache_purge(i2c_num dev_num);
 
 #endif // __APP__CACHE_H

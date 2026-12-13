@@ -171,8 +171,8 @@ static struct ddcci_vcp_op const __lut[DDCCI_VCP_OP_CODE_MAX_COUNT] =
 /* DPVL Support VCP Codes */
   [0xB7] = {RO|NonContinuous, "DPVL: Monitor Status"},
   [0xB8] = {RW|Continuous,    "DPVL: Packet Count"},
-  [0xB9] = {RW|Continuous,    "DPVL: Mointor X Origin"},
-  [0xBA] = {RW|Continuous,    "DPVL: Mointor Y Origin"},
+  [0xB9] = {RW|Continuous,    "DPVL: Monitor X Origin"},
+  [0xBA] = {RW|Continuous,    "DPVL: Monitor Y Origin"},
   [0xBB] = {RW|Continuous,    "DPVL: Header Error Count"},
   [0xBC] = {RW|Continuous,    "DPVL: Body CRC Error Count"},
   [0xBD] = {RW|Continuous,    "DPVL: Client ID"},

@@ -13,15 +13,14 @@ struct ddcci_caps {
   ddcci_caps_entry_id            identified;
 };
 
-static __always_inline
-struct string_view
+static always_inline struct string_view
 ddcci_caps_string_view(struct ddcci_caps const *caps)
 {
   if (caps->string.data && caps->string.size)
-    return emplace_sv_explicit(caps->string.data,
-                               caps->string.size - 1);
+    return make_sv_explicit(caps->string.data,
+                            caps->string.size - 1);
 
-  return emplace_sv_empty();
+  return make_sv_empty();
 }
 
 struct ddcci_caps_identified {

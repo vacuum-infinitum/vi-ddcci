@@ -14,25 +14,19 @@
 
 #define __NA "N/A"
 
-static __always_inline ddcci_cmd_code
+static always_inline ddcci_cmd_code
 __rp_cmd_code(struct ddcci_cmd const *cmd)
-{
-  return ddcci_cmd_lut_code_of(cmd);
-}
+{ return ddcci_cmd_lut_code_of(cmd); }
 
-static __always_inline char const *
+static always_inline char const *
 __rp_cmd_name(struct ddcci_cmd const *cmd)
-{
-  return cmd->name ?: __NA;
-}
+{ return cmd->name ?: __NA; }
 
-static __always_inline ddcci_vcp_op_code
+static always_inline ddcci_vcp_op_code
 __rp_vcp_op_code(struct ddcci_vcp_op const *op)
-{
-  return ddcci_vcp_op_lut_code_of(op);
-}
+{ return ddcci_vcp_op_lut_code_of(op); }
 
-static __always_inline char const *
+static always_inline char const *
 __rp_vcp_op_name(struct ddcci_vcp_op const *op)
 {
   if (ddcci_vcp_op_is_std(op))
@@ -41,7 +35,7 @@ __rp_vcp_op_name(struct ddcci_vcp_op const *op)
     return "Manufacturer Specific";
 }
 
-static __always_inline char const *
+static always_inline char const *
 __rp_vcp_op_type(struct ddcci_vcp_op const *op)
 {
   switch (ddcci_vcp_op_type(op)) {
@@ -52,7 +46,7 @@ __rp_vcp_op_type(struct ddcci_vcp_op const *op)
   }
 }
 
-static __always_inline char const *
+static always_inline char const *
 __rp_vcp_op_function(struct ddcci_vcp_op const *op)
 {
   switch (ddcci_vcp_op_function(op)) {
@@ -130,13 +124,12 @@ process_cmd_capabilities(struct processor *proc)
 
         u16 cur_value = type_max_v(u16);
         u16 max_value = type_max_v(u16);
-        int rc        = -1;
+        i32 rc        = -1;
 
         if (!vcp_op)
           continue;
 
         if (readable) {
-          msleep(42);
           rc = ddcci_dev_cmd__get_vcp_feature(dev, ddcci_vcp_op_lut_code_of(vcp_op),
                                               &cur_value, &max_value);
         }

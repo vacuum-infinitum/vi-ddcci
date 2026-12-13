@@ -28,7 +28,7 @@ ddcci_caps_cmds_parse(struct ddcci_caps_cmds *cmds,
 
   temp.size     =
   temp.capacity = DDCCI_CMD_CODE_MAX_COUNT;
-  temp.data     = calloc(temp.capacity, size_of(*temp.data));
+  temp.data     = calloc_of_at(temp.data, temp.capacity);
 
   do {
     if (isspace(*it)) {
