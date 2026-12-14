@@ -58,6 +58,7 @@ char const *argp_program_bug_address = "<" VI_DDCCI_BUG_ADDRESS ">";
 #define ARG_KEY_CACHE_PREFIX        arg_key_custom(4)
 
 static struct i2c_num_array  __dev_nums               = {0};
+static bool                  __dev_nums_specified     = false;
 static cmd_code              __cmd_code               = CMD_NONE;
 static struct cmd_vcp        __cmd_vcp                = {0};
 static usize                 __jobs                   = {0};
@@ -69,45 +70,35 @@ static char                  __home_cache_s[PATH_MAX] = {0};
 
 struct i2c_num_array const *
 arg__dev_nums()
-{
-  return &__dev_nums;
-}
+{ return &__dev_nums; }
+
+bool
+arg__dev_nums_specified()
+{ return __dev_nums_specified; }
 
 cmd_code
 arg__cmd_code()
-{
-  return __cmd_code;
-}
+{ return __cmd_code; }
 
 struct cmd_vcp const *
 arg__cmd_vcp()
-{
-  return &__cmd_vcp;
-}
+{ return &__cmd_vcp; }
 
 usize
 arg__jobs()
-{
-  return __jobs;
-}
+{ return __jobs; }
 
 bool
 arg__force()
-{
-  return __force;
-}
+{ return __force; }
 
 bool
 arg__verbose()
-{
-  return __verbose;
-}
+{ return __verbose; }
 
 char const *
 arg__cache_prefix()
-{
-  return __cache_prefix;
-}
+{ return __cache_prefix; }
 
 #ifndef NDEBUG
 #include <vi-lib/utility/string_builder.h>
@@ -206,8 +197,10 @@ __dev_nums_postprocess(struct argp_state *state)
 
   discard(state);
 
-  if (!array_empty(&__dev_nums))
+  if (!array_empty(&__dev_nums)) {
+    __dev_nums_specified = true;
     return;
+  }
 
   for (dev_num = 0; dev_num <= I2C_NUM_MAX; ++dev_num) {
     snprintf(dev_path, size_of(dev_path), "/dev/i2c-%u", dev_num);
@@ -424,15 +417,21 @@ args_parser(i32 key, char *arg, struct argp_state *state)
     } break;
 
     case ARG_KEY_DEVICE: {
-      umax  dev_num;
-      i32   rc;
+      umax     dev_num;
+      i32      rc;
+      i2c_num *it;
+
       if ((rc = strtoumax_in_range(&dev_num, arg, 10, 0, I2C_NUM_MAX)) < 0)
         argp_error(state,
           (rc == -EINVAL) ? "device number is invalid" :
           (rc == -ERANGE) ? "device number is out of range [0..255]" :
                             "device number parsing error");
-
-      array_emplace_back(&__dev_nums, dev_num);
+      array_for_each(it, &__dev_nums) {
+        if (*it == (i2c_num)(dev_num))
+          break;
+      }
+      if (it == array_it_end(&__dev_nums))
+        array_emplace_back(&__dev_nums, dev_num);
     } break;
 
     case ARG_KEY_JOBS: {

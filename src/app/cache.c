@@ -74,7 +74,7 @@ entry_check_base_edid_md(i2c_num num, struct edid_base const *edid)
   char    *path;
   u8       hash[MD_DIGEST_SIZE];
   u8       read_hash[size_of(hash)];
-  char     read_hash_str[size_of(hash) * 2 + 1];
+  char     read_hash_str[size_of(hash) * 2 + 2];
   ssize_t  read_rc;
   i32      rc, fd;
 
@@ -91,7 +91,8 @@ entry_check_base_edid_md(i2c_num num, struct edid_base const *edid)
   }
 
   read_rc = read(fd, read_hash_str, size_of(read_hash_str));
-  if (read_rc != size_of(read_hash_str)) {
+  if (read_rc != (ssize_t)(size_of(read_hash_str) - 1)
+   || read_hash_str[read_rc - 1] != '\n') {
     rc = (read_rc < 0) ? -errno : -EIO;
     LogE("<%u> failed to read %s property", num, prop);
     goto __close_fd;

@@ -28,18 +28,18 @@ ddcci_caps_cmds_parse(struct ddcci_caps_cmds *cmds,
 
   temp.size     =
   temp.capacity = DDCCI_CMD_CODE_MAX_COUNT;
-  temp.data     = calloc_of_at(temp.data, temp.capacity);
+  temp.data     = calloc_n_at(&temp.data, temp.capacity);
 
   do {
-    if (isspace(*it)) {
+    if (isspace((u8)(*it))) {
       ++it;
       continue;
     }
 
     code_b = it;
-    if (!isxdigit(*it++)
+    if (!isxdigit((u8)(*it++))
      || it == it_e
-     || !isxdigit(*it++))
+     || !isxdigit((u8)(*it++)))
       goto err;
     code = from_xdigit2(code_b);
 

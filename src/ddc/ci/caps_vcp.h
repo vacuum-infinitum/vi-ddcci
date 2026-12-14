@@ -23,13 +23,8 @@ bool
 ddcci_caps_vcp_test(struct ddcci_caps_vcp const *vcp,
                     ddcci_vcp_op_code code);
 
-bool
-ddcci_caps_vcp_it_test_nc_value(struct ddcci_caps_vcp_it const *vcp_it,
-                                u16 value);
-
-bool
-ddcci_caps_vcp_it_step_nc_value(struct ddcci_caps_vcp_it const *vcp_it,
-                                u16 cur_value, u16 step, bool forward,
-                                u16 *out_value);
+usize
+ddcci_caps_vcp_it_parse_nc_values(struct ddcci_caps_vcp_it const *vcp_it,
+                                  u8 out_values[static 256]);
 
 #endif // __DDC_CI__CAPS_VCP_H

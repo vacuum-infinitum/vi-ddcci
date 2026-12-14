@@ -67,13 +67,14 @@ worker_routine(void *arg)
   return nullptr;
 }
 
-static void
+static bool
 process()
 {
   struct i2c_num_array const *nums          = arg__dev_nums();
   usize                const  n_nums        = array_size(nums);
   usize                const  n_jobs        = arg__jobs() ?: cpu_count();
   usize                const  n_workers_max = min(n_nums, n_jobs);
+  usize                       n_active      = 0;
 
   LogD("dev nums count:    %zu", n_nums);
   LogD("jobs count:        %zu", n_jobs);
@@ -89,11 +90,13 @@ process()
       if (!processor_init(&proc, num, nullptr))
         continue;
 
+      ++n_active;
       processor_exec(&proc);
       processor_fini(&proc);
     }
-  } else {
-    list(struct worker) workers       = list_init(&workers);
+  } else
+  if (n_workers_max >= 2) {
+    list(struct worker) worker_list   = list_init(&worker_list);
     struct worker      *worker        = nullptr;
     bool                sync_fallback = false;
 
@@ -106,21 +109,23 @@ process()
       if (!processor_init(&proc, num, nullptr))
         continue;
 
+      ++n_active;
       if (w < n_workers_max) {
-        worker     = malloc_of(*worker);
-        worker->rp = reporter_acquire();
-        list_ctor(&worker->batch);
-        list_insert_prev(&workers, worker);
+        make_alloc_at(&worker,
+          .rp    = reporter_acquire(),
+          .batch = list_init(&worker->batch));
+
+        list_insert_prev(&worker_list, worker);
         ++w;
       } else {
-        worker = list_entry_next(&workers, worker) ?: list_first(&workers);
+        worker = list_entry_next(&worker_list, worker) ?: list_first(&worker_list);
       }
 
       proc.rp = worker->rp;
       list_emplace_prev(&worker->batch, .proc = proc);
     }
 
-    list_for_each_next(worker, &workers) {
+    list_for_each_next(worker, &worker_list) {
       i32 rc = pthread_create(&worker->tid, nullptr, worker_routine, worker);
       if (rc != 0) {
         LogErrno("pthread_create failure", rc);
@@ -134,13 +139,13 @@ process()
 
     if (sync_fallback) {
       LogW("sync fallback process...");
-      list_for_each_next(worker, &workers) {
+      list_for_each_next(worker, &worker_list) {
         if (!worker->talive)
           worker_routine(worker);
       }
     }
 
-    list_for_each_prev(worker, &workers) {
+    list_for_each_prev(worker, &worker_list) {
       if (!worker->talive)
         continue;
 
@@ -148,22 +153,28 @@ process()
       worker->talive = false;
     }
 
-    list_dtor_custom(&workers, worker_dtor);
+    list_dtor_custom(&worker_list, worker_dtor);
   }
+
+  if (!n_active && !arg__dev_nums_specified())
+    report(nullptr, "no DDC displays found\n");
+
+  return n_active != 0;
 }
 
 i32
 main(i32 argc, char **argv)
 {
+  bool success;
   args_init(argc, argv);
   cache_init(arg__cache_prefix());
   report_init(stdout);
 
-  process();
+  success = process();
   report_flush();
 
   report_fini();
   cache_fini();
   args_fini();
-  return 0;
+  return success ? EXIT_SUCCESS : EXIT_FAILURE;
 }

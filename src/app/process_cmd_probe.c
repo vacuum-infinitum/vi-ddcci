@@ -1,3 +1,4 @@
+#include "process_cmd_common.h"
 #include "processor_struct.h"
 #include "args.h"
 #include "report.h"
@@ -14,14 +15,16 @@ process_cmd_probe(struct processor *proc)
 
   rp_tree = report_tree("/dev/i2c-%u", ddcci_dev_num(dev));
   if (!arg__verbose()) {
-    report_consume_tree(rp, rp_tree, nullptr);
+    report_consume_tree(rp, rp_tree, rp_default_tree_syntax());
   } else {
     struct reporter_node *rp_dev_info, *rp_edid, *rp_caps;
+
+    process_cmd_ensure_caps(proc, false);
 
     if ((rp_dev_info = report_node(rp_tree, "Device Info"))) {
       ddc_type const type = ddcci_dev_type(dev);
 
-      report_node(rp_dev_info, "DDC Type: %s", ddc_type2s(type));
+      report_node(rp_dev_info, "DDC Type: %s", rp_ddc_type(type));
     }
 
     if ((rp_edid = report_node(rp_tree, "EDID Base Block Summary"))) {
@@ -50,9 +53,8 @@ process_cmd_probe(struct processor *proc)
         report_node(rp_caps, "Monitor Commands: ...");
       if (identified.vcp)
         report_node(rp_caps, "VCP Operations:   ...");
-
     }
 
-    report_consume_tree(rp, rp_tree, nullptr);
+    report_consume_tree(rp, rp_tree, rp_verbose_tree_syntax());
   }
 }

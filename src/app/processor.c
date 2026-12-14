@@ -29,7 +29,7 @@ processor_init(struct processor *proc, i2c_num num, struct reporter *rp)
       cache_purge(num);
     }
 
-    if (arg__verbose()) {
+    if (arg__dev_nums_specified()) {
       if (rc == -ENOTSUP)
         report(rp, "/dev/i2c-%u: does not support DDC\n", num);
       else
@@ -52,48 +52,11 @@ processor_fini(struct processor *proc)
 void
 processor_exec(struct processor *proc)
 {
-  struct ddcci_dev *dev = &proc->dev;
-  struct reporter  *rp  =  proc->rp;
-  i32               rc;
-
-  /* try to load DDC/CI info from cache entry
-     possibly associated with this device */
-  rc = cache_load(dev);
-  if (!arg__force() && rc < 0) {
-    /* initialize capabilities... */
-    /* DEVNOTE:
-         this is the main reason for multithreading
-         and caching, because this operation is time
-         consuming, around [0.5..1.5] seconds to read */
-    rc = ddcci_dev_demand_caps(dev);
-    if (rc < 0) {
-      if (arg__verbose()) {
-        report(rp, "/dev/i2c-%u: failed to get capabilities; %s (%d)\n",
-               ddcci_dev_num(dev), strerror(-rc), -rc);
-      }
-      return;
-    }
-
-    /* save new info for that device */
-    cache_store(dev);
-  }
-
   switch (arg__cmd_code()) {
-    case CMD_PROBE:
-      process_cmd_probe(proc);
-      return;
-
-    case CMD_CAPABILITIES:
-      process_cmd_capabilities(proc);
-      return;
-
-    case CMD_VCP:
-      process_cmd_vcp(proc);
-      return;
-
-    default:
-      suicide("unknown command code");
+    case CMD_PROBE:        process_cmd_probe        (proc); return;
+    case CMD_CAPABILITIES: process_cmd_capabilities (proc); return;
+    case CMD_VCP:          process_cmd_vcp          (proc); return;
+    default:               suicide("unknown command code");
   }
-
   unreachable();
 }

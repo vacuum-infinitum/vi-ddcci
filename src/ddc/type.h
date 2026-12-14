@@ -10,14 +10,4 @@ typedef u8 ddc_type;
 #define DDC_TYPE_DDC  1
 #define DDC_TYPE_EDDC 2
 
-static always_inline char const *
-ddc_type2s(ddc_type type)
-{
-  switch (type) {
-    case DDC_TYPE_DDC:  return "DDC";
-    case DDC_TYPE_EDDC: return "E-DDC";
-  }
-  return "Non-DDC";
-}
-
 #endif // __DDC__TYPE_H

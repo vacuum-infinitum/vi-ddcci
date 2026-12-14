@@ -60,6 +60,7 @@ list(APPEND target_srcs
   ${CMAKE_SOURCE_DIR}/src/app/args.c
   ${CMAKE_SOURCE_DIR}/src/app/cache.c
   ${CMAKE_SOURCE_DIR}/src/app/report.c
+  ${CMAKE_SOURCE_DIR}/src/app/process_cmd_common.c
   ${CMAKE_SOURCE_DIR}/src/app/process_cmd_probe.c
   ${CMAKE_SOURCE_DIR}/src/app/process_cmd_capabilities.c
   ${CMAKE_SOURCE_DIR}/src/app/process_cmd_vcp.c

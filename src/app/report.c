@@ -30,8 +30,9 @@ reporter_destroy(struct reporter *rp)
 static struct reporter *
 reporter_create()
 {
-  struct reporter *rp = calloc_of_at(rp, 1);
-  if (!rp)
+  struct reporter *rp;
+
+  if (!calloc_at(&rp))
     return nullptr;
 
   if (sb_ctor(&rp->sb) < 0)
@@ -97,38 +98,37 @@ report(struct reporter *rp, char const *format, ...)
 struct_list(reporter_node_list, struct reporter_node);
 
 struct reporter_node {
-  struct reporter_tree      *tree;
-  usize                      depth;
-  struct reporter_node_list  children;
-  char                      *message;
+  struct reporter_tree            *tree;
+  struct reporter_node            *parent;
+  struct reporter_node            *child_active;
+  struct reporter_node_list        children;
+  char                            *message;
+  char                      const *link_prefix;
   list_node;
 };
 
 struct reporter_tree {
   struct reporter_node root;
-  usize                max_depth;
 };
 
 struct reporter_tree *
 report_tree(char const *format, ...)
 {
-  struct reporter_tree *tree = calloc_of_at(tree, 1);
+  struct reporter_tree *tree;
   struct reporter_node *root;
   va_list               ap;
 
-  if (!tree)
+  if (!calloc_at(&tree))
     return nullptr;
 
   root = &tree->root;
   root->tree = tree;
   list_ctor(&root->children);
-  root->depth = 0;
 
   va_start(ap, format);
   root->message = vstrfmt(format, ap);
   va_end(ap);
 
-  tree->max_depth = root->depth;
   return tree;
 }
 
@@ -141,84 +141,58 @@ report_node(union reporter_tree_or_node parent, char const *format, ...)
   if (!parent.node)
     return nullptr;
 
-  node = calloc_of_at(node, 1);
-  if (!node)
+  if (!calloc_at(&node))
     return nullptr;
 
-  node->tree = parent.node->tree;
+  node->tree   = parent.node->tree;
+  node->parent = parent.node;
   list_ctor(&node->children);
-  node->depth = parent.node->depth + 1;
 
   va_start(ap, format);
   node->message = vstrfmt(format, ap);
   va_end(ap);
 
   list_insert_prev(&parent.node->children, node);
-
-  node->tree->max_depth = max(node->tree->max_depth, node->depth);
   return node;
 }
-
-static struct reporter_tree_syntax const __default_syntax = {
-  .node               = "|-- ",
-  .last_node          = "'-- ",
-  .link               = "|   ",
-  .last_link          = "    ",
-  .backtrack_new_line = true
-};
-
-struct stack_entry {
-  struct reporter_node       *node;
-  char                 const *prefix;
-};
 
 void
 report_consume_tree(struct reporter *rp, struct reporter_tree *tree,
                     struct reporter_tree_syntax const *syntax)
 {
-  struct reporter_node *root;
+  struct reporter_node *root, *parent, *current, *next, *anc;
 
-  if (!tree)
-    return;
+  assert(tree);
+  assert(syntax);
 
   root = &tree->root;
-  if (!syntax)
-    syntax = &__default_syntax;
 
   report(rp, "%s\n", root->message);
   free(root->message);
 
   if (!list_empty(&root->children)) {
-    struct stack_entry   *stack;
-    usize                 depth, i;
-    struct reporter_node *parent, *current, *next;
-    bool                  last;
-
-    stack   = reallocarray(nullptr, tree->max_depth, size_of(*stack));
-    depth   = 0;
-    parent  = stack[depth].node = root;
+    parent  = root;
     current = list_first(&root->children);
+
     do {
-      last = current == list_last(&parent->children);
-      stack[depth].prefix = syntax->nodes[last];
+      bool const last = (current == list_last(&parent->children));
 
-      for (i = 0; i <= depth; ++i)
-        report(rp, "%s", stack[i].prefix);
+      for (anc = root; anc != parent; anc = anc->child_active)
+        report(rp, "%s", anc->child_active->link_prefix);
 
-      report(rp, "%s\n", current->message);
+      report(rp, "%s%s\n", syntax->nodes[last], current->message);
       free(current->message);
 
       if (!list_empty(&current->children)) {
-        last = current == list_last(&parent->children);
-        stack[depth].prefix = syntax->links[last];
-
-        parent  = stack[++depth].node = current;
+        current->link_prefix = syntax->links[last];
+        parent->child_active = current;
+        parent  = current;
         current = list_first(&parent->children);
         continue;
       }
 
       do {
-        next = current != list_last(&parent->children)
+        next = (current != list_last(&parent->children))
              ? list_entry_next(&parent->children, current)
              : nullptr;
 
@@ -234,16 +208,17 @@ report_consume_tree(struct reporter *rp, struct reporter_tree *tree,
           break;
 
         current = parent;
-        parent  = stack[--depth].node;
+        parent  = parent->parent;
+        parent->child_active = nullptr;
 
-        if (syntax->backtrack_new_line) {
-          for (i = 0; i <= depth; ++i)
-            report(rp, "%s", stack[i].prefix);
-          report(rp, "\n");
+        if (syntax->backtrack_new_line
+         && current != list_last(&parent->children)) {
+          for (anc = root; anc != parent; anc = anc->child_active)
+            report(rp, "%s", anc->child_active->link_prefix);
+          report(rp, "%s\n", current->link_prefix);
         }
       } while (true);
     } while (!list_empty(&parent->children));
-    free(stack);
   }
 
   free(tree);

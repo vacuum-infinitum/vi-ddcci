@@ -52,9 +52,10 @@ get_edid_base_manufacture_month(struct edid_base const *edid)
     return nullptr;
 
   struct tm tm = {
-    .tm_year = (1990 + edid->manufacture_year) - 1900,
-    .tm_mon  = 0,
-    .tm_mday = 1 + (edid->manufacture_week - 1) * 7,
+    .tm_year  = (1990 + edid->manufacture_year) - 1900,
+    .tm_mon   = 0,
+    .tm_mday  = 1 + (edid->manufacture_week - 1) * 7,
+    .tm_isdst = -1,
   };
 
   if (mktime(&tm) == (time_t)(-1) || tm.tm_mon < 0 || tm.tm_mon > 11)

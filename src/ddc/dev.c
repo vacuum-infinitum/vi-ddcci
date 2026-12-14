@@ -25,7 +25,7 @@ i2c_dev_get_ddc_type(struct i2c_dev *dev)
   u8             val;
 
   val = 0x00;
-  msg = make_of(msg,
+  make_at(&msg,
     .addr  = I2C_ADDR_UtoL(DDC_ADDR_EDID),
     .flags = I2C_M_WR,
     .len   = 1,
@@ -35,7 +35,7 @@ i2c_dev_get_ddc_type(struct i2c_dev *dev)
     return DDC_TYPE_NONE;
 
   val = 0x00;
-  msg = make_of(msg,
+  make_at(&msg,
     .addr  = I2C_ADDR_UtoL(DDC_ADDR_SP),
     .flags = I2C_M_WR,
     .len   = 1,
@@ -71,7 +71,7 @@ ddc_dev_read(struct ddc_dev *dev, ddc_addr addr, u8 sp, u8 wo,
   if (dev->type == DDC_TYPE_EDDC) {
     /* specify segment pointer for E-DDC Read
       `S {0x60} Wr [I] {sp} [A]` */
-    msgs[nmsgs++] = make_of_at(msgs,
+    make_at(&msgs[nmsgs++],
       .addr  = I2C_ADDR_UtoL(DDC_ADDR_SP),
       .flags = I2C_M_WR,
       .len   = 1,
@@ -80,7 +80,7 @@ ddc_dev_read(struct ddc_dev *dev, ddc_addr addr, u8 sp, u8 wo,
 
   /* specify word offset
     `S {addr} Wr [A] {wo} [A] */
-  msgs[nmsgs++] = make_of_at(msgs,
+  make_at(&msgs[nmsgs++],
     .addr  = I2C_ADDR_UtoL(addr),
     .flags = I2C_M_WR,
     .len   = 1,
@@ -88,7 +88,7 @@ ddc_dev_read(struct ddc_dev *dev, ddc_addr addr, u8 sp, u8 wo,
 
   /* read data
     `S {addr} Rd [A] [Data] A [Data] A ... A [Data] NA P */
-  msgs[nmsgs++] = make_of_at(msgs,
+  make_at(&msgs[nmsgs++],
     .addr  = I2C_ADDR_UtoL(addr),
     .flags = I2C_M_RD,
     .buf   = data,
@@ -234,8 +234,7 @@ ddc_dev_init_id_extensions(struct ddc_dev *dev)
       break;
     }
 
-    edid->extensions = calloc_of_at(edid->extensions, count);
-    if (!edid->extensions) {
+    if (!calloc_n_at(&edid->extensions, count)) {
       dev_log_errno(dev, "failed to allocate %u EDID Extension Blocks",
                          errno, count);
       break;

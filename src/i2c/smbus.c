@@ -86,7 +86,7 @@ i2c_smbus_read_word_data(i32 fd, u8 command, u16 *result)
   i32                  rc;
 
   rc = i2c_smbus(fd, I2C_SMBUS_READ, command,
-                 I2C_SMBUS_BYTE_DATA, &data);
+                 I2C_SMBUS_WORD_DATA, &data);
   if (rc < 0)
     return rc;
 

@@ -1,6 +1,8 @@
 #ifndef __APP__ARGS_H
 #define __APP__ARGS_H
 
+#include <vi-lib/compiler/attributes.h>
+
 #include "i2c/dev_num.h"
 #include "cmds.h"
 
@@ -12,25 +14,28 @@ args_init(i32 argc, char **argv);
 void
 args_fini();
 
-struct i2c_num_array const *
+extern_inline struct i2c_num_array const *
 arg__dev_nums();
 
-cmd_code
+extern_inline bool
+arg__dev_nums_specified();
+
+extern_inline cmd_code
 arg__cmd_code();
 
-struct cmd_vcp const *
+extern_inline struct cmd_vcp const *
 arg__cmd_vcp();
 
-usize
+extern_inline usize
 arg__jobs();
 
-bool
+extern_inline bool
 arg__force();
 
-bool
+extern_inline bool
 arg__verbose();
 
-char const *
+extern_inline char const *
 arg__cache_prefix();
 
 #endif // __APP__ARGS_H
