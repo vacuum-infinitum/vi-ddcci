@@ -66,9 +66,9 @@ process_cmd_vcp(struct processor *proc)
   struct reporter      *rp  =  proc->rp;
   struct reporter_tree *rp_tree;
 
-  struct ddcci_caps_vcp const *caps_vcp   =  ddcci_dev_caps_vcp(dev);
-  struct cmd_vcp        const *cmd_vcp    =  arg__cmd_vcp();
-  struct cmd_vcp_op     const *cmd_vcp_it =  nullptr;
+  struct ddcci_caps_vcp  const *caps_vcp    = ddcci_dev_caps_vcp(dev);
+  struct cmd_vcp_op_span const  cmd_vcp_ops = arg__cmd_vcp_ops();
+  struct cmd_vcp_op      const *cmd_vcp_op  = nullptr;
 
   u8    vcp_op_nc_values[256];
   char *vcp_op_nc_values_s = nullptr;
@@ -89,10 +89,10 @@ process_cmd_vcp(struct processor *proc)
   }
 
   rp_tree = report_tree("/dev/i2c-%u", ddcci_dev_num(dev));
-  array_for_each(cmd_vcp_it, cmd_vcp) {
-    ddcci_vcp_op_code const  code      = cmd_vcp_it->code;
-    cmd_vcp_set_mode  const  set_mode  = cmd_vcp_it->set_mode;
-    u16               const *set_value = opt_try_get(&cmd_vcp_it->set_value);
+  span_for_each(cmd_vcp_op, &cmd_vcp_ops) {
+    ddcci_vcp_op_code const  code      = cmd_vcp_op->code;
+    cmd_vcp_set_mode  const  set_mode  = cmd_vcp_op->set_mode;
+    u16               const *set_value = opt_try_get(&cmd_vcp_op->set_value);
 
     struct ddcci_caps_vcp_it const *caps_vcp_it        = caps_vcp    ? ddcci_caps_vcp_find(caps_vcp, code) : nullptr;
     struct ddcci_vcp_op      const *vcp_op             = caps_vcp_it ? caps_vcp_it->op                     : nullptr;

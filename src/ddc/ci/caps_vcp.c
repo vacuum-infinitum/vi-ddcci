@@ -29,12 +29,12 @@ ddcci_caps_vcp_parse(struct ddcci_caps_vcp *vcp,
   if (it == it_e)
     return false;
 
-  temp.size     =
-  temp.capacity = DDCCI_VCP_OP_CODE_MAX_COUNT;
-  temp.data     = calloc_n_at(&temp.data, temp.capacity);
-  last          = nullptr;
+  array_size(&temp)     =
+  array_capacity(&temp) = DDCCI_VCP_OP_CODE_MAX_COUNT;
+  array_data(&temp)     = calloc_n_v(struct ddcci_caps_vcp_it, array_capacity(&temp));
+  last                  = nullptr;
   do {
-    if (isspace((u8)(*it))) {
+    if (isspace(as_u8(*it))) {
       ++it;
       continue;
     }
@@ -64,9 +64,9 @@ ddcci_caps_vcp_parse(struct ddcci_caps_vcp *vcp,
     }
 
     code_b = it;
-    if (!isxdigit((u8)(*it++))
+    if (!isxdigit(as_u8(*it++))
      || it == it_e
-     || !isxdigit((u8)(*it++)))
+     || !isxdigit(as_u8(*it++)))
       /* op-code must be expressed as 2 xdigits */
       goto err;
     code = from_xdigit2(code_b);
@@ -107,7 +107,7 @@ __nc_values_next(char const **pit, char const *it_e, u8 *out_value)
   char const *it = *pit;
 
   while (it != it_e) {
-    if (isspace((u8)(*it))) {
+    if (isspace(as_u8(*it))) {
       ++it;
       continue;
     }
@@ -140,9 +140,9 @@ __nc_values_next(char const **pit, char const *it_e, u8 *out_value)
     }
 
     char const *value = it;
-    if (!isxdigit((u8)(*it++))
+    if (!isxdigit(as_u8(*it++))
      || it == it_e
-     || !isxdigit((u8)(*it++)))
+     || !isxdigit(as_u8(*it++)))
       return false;
 
     *out_value = from_xdigit2(value);

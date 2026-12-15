@@ -21,7 +21,7 @@ i2c_read(i32 fd, void *data, usize size)
   if (rc == -1)
     rc = -errno;
 
-  return (i32)(rc);
+  return as_i32(rc);
 }
 
 i32
@@ -36,7 +36,7 @@ i2c_write(i32 fd, void const *data, usize size)
   if (rc == -1)
     rc = -errno;
 
-  return (i32)(rc);
+  return as_i32(rc);
 }
 
 i32
@@ -50,7 +50,7 @@ i2c_transfer(i32 fd, struct i2c_msg *msgs, usize nmsgs)
 
   memset(&data, 0, sizeof(data));
   data.msgs  = msgs;
-  data.nmsgs = (u32)(nmsgs);
+  data.nmsgs = as_u32(nmsgs);
 
   rc = ioctl(fd, I2C_RDWR, &data);
   if (rc == -1)

@@ -13,7 +13,7 @@
      That being said, unused bytes are named `__ph_N[size]` */
 /* EDID Base Block structure */
 struct edid_base {
-  struct_group(block,
+  union_group(block,
     u8 header[8];         /* `EDID_BASE_HEADER`                  */
     u8 manufacturer[2];   /* ISA 3-character ID Code             */
     u8 product_code[2];   /* Vendor assigned code                */

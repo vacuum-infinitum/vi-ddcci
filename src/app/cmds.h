@@ -2,9 +2,7 @@
 #define __APP__CMDS_H
 
 #include "ddc/ci/vcp_op_code.h"
-
 #include <vi-lib/containers/optional.h>
-#include <vi-lib/containers/array.h>
 
 typedef u32 cmd_code;
 #define CMD_NONE          0x00
@@ -22,7 +20,6 @@ struct cmd_vcp_op {
   cmd_vcp_set_mode  set_mode;
   opt(u16)          set_value;
 };
-
-struct_array(cmd_vcp, struct cmd_vcp_op);
+#define CMD_VCP_OP_MAX_COUNT DDCCI_VCP_OP_CODE_MAX_COUNT
 
 #endif // __APP__CMDS_H

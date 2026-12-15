@@ -17,7 +17,7 @@
     Extension Block Maps are optional:
     Extension Blocks 1 & 128 may be present. */
 struct edid_extension {
-  struct_group(block,
+  union_group(block,
     u8 tag;
     u8 data[126];
     u8 checksum;

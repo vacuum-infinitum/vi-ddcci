@@ -110,9 +110,9 @@ ddcci_caps_self_parse(struct ddcci_caps *caps)
     identified |= entry.id;
 
     for (; it != it_e; ++it) {
-           if (*it == ')')         --root_depth;
-      else if (isspace((u8)(*it)))   noop();
-      else                           break;
+      if      (*it == ')')          --root_depth;
+      else if (isspace(as_u8(*it)))   noop();
+      else                            break;
     }
   } while (it != it_e);
 

@@ -26,20 +26,21 @@ ddcci_caps_cmds_parse(struct ddcci_caps_cmds *cmds,
   if (it == it_e)
     return false;
 
-  temp.size     =
-  temp.capacity = DDCCI_CMD_CODE_MAX_COUNT;
-  temp.data     = calloc_n_at(&temp.data, temp.capacity);
+  array_size(&temp)     =
+  array_capacity(&temp) = DDCCI_CMD_CODE_MAX_COUNT;
+  array_data(&temp)     = calloc_n_v(struct ddcci_caps_cmd_it, array_capacity(&temp));
+  last                  = nullptr;
 
   do {
-    if (isspace((u8)(*it))) {
+    if (isspace(as_u8(*it))) {
       ++it;
       continue;
     }
 
     code_b = it;
-    if (!isxdigit((u8)(*it++))
+    if (!isxdigit(as_u8(*it++))
      || it == it_e
-     || !isxdigit((u8)(*it++)))
+     || !isxdigit(as_u8(*it++)))
       goto err;
     code = from_xdigit2(code_b);
 

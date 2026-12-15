@@ -7,6 +7,7 @@
 #include <vi-lib/misc/argp.h>
 
 #include <limits.h>
+#include <sys/dir.h>
 #include <sys/stat.h>
 #include <sys/unistd.h>
 
@@ -57,20 +58,22 @@ char const *argp_program_bug_address = "<" VI_DDCCI_BUG_ADDRESS ">";
 #define ARG_KEY_NO_CACHE            arg_key_custom(3)
 #define ARG_KEY_CACHE_PREFIX        arg_key_custom(4)
 
-static struct i2c_num_array  __dev_nums               = {0};
-static bool                  __dev_nums_specified     = false;
-static cmd_code              __cmd_code               = CMD_NONE;
-static struct cmd_vcp        __cmd_vcp                = {0};
-static usize                 __jobs                   = {0};
-static bool                  __force                  = false;
-static bool                  __verbose                = false;
-static bool                  __no_cache               = false;
-static char                 *__cache_prefix           = nullptr;
-static char                  __home_cache_s[PATH_MAX] = {0};
+static i2c_num           __dev_nums[I2C_NUM_MAX_COUNT]       = {0};
+static usize             __n_dev_nums                        = 0;
+static bool              __dev_nums_specified                = false;
+static cmd_code          __cmd_code                          = CMD_NONE;
+static struct cmd_vcp_op __cmd_vcp_ops[CMD_VCP_OP_MAX_COUNT] = {0};
+static usize             __n_cmd_vcp_ops                     = {0};
+static usize             __jobs                              = {0};
+static bool              __force                             = false;
+static bool              __verbose                           = false;
+static bool              __no_cache                          = false;
+static char             *__cache_prefix                      = nullptr;
+static char              __home_cache_s[PATH_MAX]            = {0};
 
-struct i2c_num_array const *
+struct i2c_num_span
 arg__dev_nums()
-{ return &__dev_nums; }
+{ return make_span_v(struct i2c_num_span, __dev_nums, __n_dev_nums); }
 
 bool
 arg__dev_nums_specified()
@@ -80,9 +83,9 @@ cmd_code
 arg__cmd_code()
 { return __cmd_code; }
 
-struct cmd_vcp const *
-arg__cmd_vcp()
-{ return &__cmd_vcp; }
+struct cmd_vcp_op_span
+arg__cmd_vcp_ops()
+{ return make_span_v(struct cmd_vcp_op_span, __cmd_vcp_ops, __n_cmd_vcp_ops); }
 
 usize
 arg__jobs()
@@ -145,25 +148,26 @@ args_debug()
   discard(sb_append(&sb, "  no_cache:     %s\n", bool2s(__no_cache)));
   discard(sb_append(&sb, "  cache_prefix: %s\n", __cache_prefix ?: "<empty>"));
 
-  if (array_empty(&__dev_nums)) {
+  if (!__n_dev_nums) {
     discard(sb_append(&sb, "  i2c_devs:     <empty>\n"));
   } else {
-    i2c_num const *dev_num;
     discard(sb_append(&sb, "  i2c_devs:\n"));
-    array_for_each(dev_num, &__dev_nums)
-      discard(sb_append(&sb, "    /dev/i2c-%u\n", *dev_num));
+    for (usize i = 0; i < __n_dev_nums; ++i)
+      discard(sb_append(&sb, "    /dev/i2c-%u\n", __dev_nums[i]));
   }
 
-  if (array_empty(&__cmd_vcp)) {
+  if (!__n_cmd_vcp_ops) {
     discard(sb_append(&sb, "  cmd_vcps:     <empty>"));
   } else {
     struct cmd_vcp_op const *op;
+    u16               const *op_set_value;
     discard(sb_append(&sb, "  cmd_vcps:\n"));
-    array_for_each(op, &__cmd_vcp) {
-      u16 const *value = opt_try_get(&op->set_value);
-      if (value)
+    for (usize i = 0; i < __n_cmd_vcp_ops; ++i) {
+      op           = &__cmd_vcp_ops[i];
+      op_set_value = opt_try_get(&op->set_value);
+      if (op_set_value)
         discard(sb_append(&sb, "    [0x%02x] set %s%u (0x%04x)\n",
-                          op->code, __cmd_vcp_set_mode_s(op->set_mode), *value, *value));
+                          op->code, __cmd_vcp_set_mode_s(op->set_mode), *op_set_value, *op_set_value));
       else
         discard(sb_append(&sb, "    [0x%02x] get\n", op->code));
     }
@@ -189,26 +193,48 @@ __cmd_code_set(struct argp_state *state, cmd_code code)
   __cmd_code = code;
 }
 
+static i32
+__i2c_num_cmp(void const *__lhs, void const *__rhs)
+{
+  i2c_num const lhs = *(i2c_num const *)(__lhs);
+  i2c_num const rhs = *(i2c_num const *)(__rhs);
+  return (lhs > rhs) - (lhs < rhs);
+}
+
 static void
 __dev_nums_postprocess(struct argp_state *state)
 {
-  char    dev_path[32] = {0};
-  i2c_num dev_num;
+  DIR           *dir;
+  struct dirent *ent;
 
   discard(state);
 
-  if (!array_empty(&__dev_nums)) {
+  if (__n_dev_nums) {
     __dev_nums_specified = true;
     return;
   }
 
-  for (dev_num = 0; dev_num <= I2C_NUM_MAX; ++dev_num) {
-    snprintf(dev_path, size_of(dev_path), "/dev/i2c-%u", dev_num);
-    if (access(dev_path, F_OK) != 0)
+  dir = opendir("/dev");
+  if (!dir) {
+    LogErrno("failed to open /dev", errno);
+    return;
+  }
+
+  while ((ent = readdir(dir))) {
+    umax num;
+
+    if (strncmp(ent->d_name, "i2c-", 4) != 0)
       continue;
 
-    array_push_back(&__dev_nums, &dev_num);
+    if (strtoumax_in_range(&num, ent->d_name + 4, 10, 0, I2C_NUM_MAX) < 0)
+      continue;
+
+    __dev_nums[__n_dev_nums++] = as(i2c_num, num);
   }
+  closedir(dir);
+
+  if (__n_dev_nums >= 2)
+    qsort(__dev_nums, __n_dev_nums, size_of(*__dev_nums), __i2c_num_cmp);
 }
 
 static void
@@ -262,7 +288,7 @@ __cache_postprocess(struct argp_state *state)
     }
 
     n = snprintf(__home_cache_s, size_of(__home_cache_s), "%s/.cache", tmp);
-    if (n < 0 || (usize)(n) >= size_of(__home_cache_s)) {
+    if (n < 0 || as_usize(n) >= size_of(__home_cache_s)) {
       LogW("HOME/.cache path exceeds PATH_MAX, ignored");
       break;
     }
@@ -328,7 +354,7 @@ args_parser(i32 key, char *arg, struct argp_state *state)
     case ARG_KEY_COLOR_PRESET:        __fallthrough;
     case ARG_KEY_DISPLAY_APPLICATION: __fallthrough;
     case ARG_KEY_CONTRAST: {
-      struct cmd_vcp_op  arg_vcp;
+      struct cmd_vcp_op  arg_op;
       char              *arg_set_value;
 
       __cmd_code_set(state, CMD_VCP);
@@ -349,44 +375,44 @@ args_parser(i32 key, char *arg, struct argp_state *state)
             (rc == -ERANGE) ? "vcp op code is out of standard range [0x00..0xFF]" :
                               "vcp op code parsing error");
 
-        arg_vcp.code = code;
+        arg_op.code = code;
       } else {
         switch (key) {
           case ARG_KEY_LUMINANCE:  __fallthrough;
           case ARG_KEY_BRIGHTNESS:
-            arg_vcp.code = 0x10;
+            arg_op.code = 0x10;
             break;
           case ARG_KEY_CONTRAST:
-            arg_vcp.code = 0x12;
+            arg_op.code = 0x12;
             break;
           case ARG_KEY_COLOR_PRESET:
-            arg_vcp.code = 0x14;
+            arg_op.code = 0x14;
             break;
           case ARG_KEY_DISPLAY_APPLICATION:
-            arg_vcp.code = 0xdc;
+            arg_op.code = 0xdc;
             break;
         }
         arg_set_value = arg;
       }
 
       if (!arg_set_value) {
-        arg_vcp.set_mode = CMD_VCP_SET_ABS;
-        opt_reset(&arg_vcp.set_value);
+        arg_op.set_mode = CMD_VCP_SET_ABS;
+        opt_reset(&arg_op.set_value);
       } else {
         umax set_value;
         i32  rc;
 
         switch (*arg_set_value) {
           case '+': {
-            arg_vcp.set_mode = CMD_VCP_SET_INC;
+            arg_op.set_mode = CMD_VCP_SET_INC;
             ++arg_set_value;
           } break;
           case '-': {
-            arg_vcp.set_mode = CMD_VCP_SET_DEC;
+            arg_op.set_mode = CMD_VCP_SET_DEC;
             ++arg_set_value;
           } break;
           default: {
-            arg_vcp.set_mode = CMD_VCP_SET_ABS;
+            arg_op.set_mode = CMD_VCP_SET_ABS;
           } break;
         }
 
@@ -399,39 +425,41 @@ args_parser(i32 key, char *arg, struct argp_state *state)
             (rc == -ERANGE) ? "vcp set value is out of range [0x0000..0xFFFF]" :
                               "vcp set value parsing error");
 
-        opt_emplace(&arg_vcp.set_value, set_value);
+        opt_emplace(&arg_op.set_value, set_value);
       }
 
       { /* replace or append */
-        struct cmd_vcp_op *vcp;
-        array_for_each(vcp, &__cmd_vcp) {
-          if (vcp->code == arg_vcp.code) {
-            vcp->set_mode = arg_vcp.set_mode;
-            opt_swap(&vcp->set_value, &arg_vcp.set_value);
+        usize i;
+        for (i = 0; i < __n_cmd_vcp_ops; ++i) {
+          struct cmd_vcp_op *op = &__cmd_vcp_ops[i];
+          if (op->code == arg_op.code) {
+            op->set_mode = arg_op.set_mode;
+            opt_swap(&op->set_value, &arg_op.set_value);
             break;
           }
         }
-        if (vcp == array_it_end(&__cmd_vcp))
-          array_push_back(&__cmd_vcp, &arg_vcp);
+        if (i == __n_cmd_vcp_ops)
+          __cmd_vcp_ops[__n_cmd_vcp_ops++] = arg_op;
       }
     } break;
 
     case ARG_KEY_DEVICE: {
-      umax     dev_num;
-      i32      rc;
-      i2c_num *it;
+      umax  num;
+      i32   rc;
+      usize i;
 
-      if ((rc = strtoumax_in_range(&dev_num, arg, 10, 0, I2C_NUM_MAX)) < 0)
+      if ((rc = strtoumax_in_range(&num, arg, 10, 0, I2C_NUM_MAX)) < 0)
         argp_error(state,
           (rc == -EINVAL) ? "device number is invalid" :
           (rc == -ERANGE) ? "device number is out of range [0..255]" :
                             "device number parsing error");
-      array_for_each(it, &__dev_nums) {
-        if (*it == (i2c_num)(dev_num))
+
+      for (i = 0; i < __n_dev_nums; ++i) {
+        if (__dev_nums[i] == as(i2c_num, num))
           break;
       }
-      if (it == array_it_end(&__dev_nums))
-        array_emplace_back(&__dev_nums, dev_num);
+      if (i == __n_dev_nums)
+        __dev_nums[__n_dev_nums++] = as(i2c_num, num);
     } break;
 
     case ARG_KEY_JOBS: {
@@ -442,7 +470,7 @@ args_parser(i32 key, char *arg, struct argp_state *state)
           (rc == -EINVAL) ? "jobs number is invalid" :
           (rc == -ERANGE) ? "jobs number is out of range [0..SIZE_MAX]" :
                             "jobs number parsing error");
-      __jobs = (usize)(jobs);
+      __jobs = as_usize(jobs);
     } break;
 
     case ARG_KEY_FORCE:
@@ -589,17 +617,10 @@ args_init(i32 argc, char **argv)
                 "and VCP features) via the VESA DDC/CI protocol over Linux /dev/i2c-* buses.",
   };
 
-
-  discard(array_ctor_capped(&__dev_nums, 8));
-  discard(array_ctor_capped(&__cmd_vcp,  8));
-
   argp_parse(&argp, argc, argv, 0, 0, nullptr);
   args_debug();
 }
 
 void
 args_fini()
-{
-  array_dtor(&__cmd_vcp);
-  array_dtor(&__dev_nums);
-}
+{ noop(); }

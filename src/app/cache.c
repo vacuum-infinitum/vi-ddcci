@@ -87,7 +87,7 @@ entry_check_base_edid_md(i2c_num num, struct edid_base const *edid)
     rc = -errno;
     if (rc != -ENOENT)
       LogErrno("<%u> failed to open %s property", -rc, num, prop);
-    goto __setfree_path;
+    goto __free_path;
   }
 
   read_rc = read(fd, read_hash_str, size_of(read_hash_str));
@@ -114,8 +114,8 @@ entry_check_base_edid_md(i2c_num num, struct edid_base const *edid)
   rc = 0;
 __close_fd:
   close(fd);
-__setfree_path:
-  setfree(path);
+__free_path:
+  free(path);
   return rc;
 }
 
@@ -138,7 +138,7 @@ entry_store_base_edid_md(i2c_num num, struct edid_base const *edid)
   if (fd < 0) {
     rc = -errno;
     LogErrno("<%u> failed to open %s property", -rc, num, prop);
-    goto __setfree_path;
+    goto __free_path;
   }
 
   md5_hash(hash, edid, size_of(*edid));
@@ -146,7 +146,7 @@ entry_store_base_edid_md(i2c_num num, struct edid_base const *edid)
   hash_str[size_of(hash_str) - 1] = '\n';
 
   wrc = write(fd, hash_str, size_of(hash_str));
-  if (wrc < 0 || (usize)(wrc) != size_of(hash_str)) {
+  if (wrc < 0 || as_usize(wrc) != size_of(hash_str)) {
     rc = (wrc < 0) ? -errno : -EIO;
     LogErrno("<%u> failed to write %s property", -rc, num, prop);
     goto __close_fd;
@@ -155,8 +155,8 @@ entry_store_base_edid_md(i2c_num num, struct edid_base const *edid)
   rc = 0;
 __close_fd:
   close(fd);
-__setfree_path:
-  setfree(path);
+__free_path:
+  free(path);
   return rc;
 }
 
@@ -179,26 +179,26 @@ entry_load_capabilities(i2c_num num, struct ddcci_caps_string *caps)
     rc = -errno;
     if (rc != -ENOENT)
       LogErrno("<%u> failed to open %s property", -rc, num, prop);
-    goto __setfree_path;
+    goto __free_path;
   }
 
   read_data = nullptr;
   read_size = read_all(fd, &read_data);
   if (read_size <= 0) {
-    rc = (read_size < 0) ? (i32)(read_size) : -ENODATA;
+    rc = (read_size < 0) ? as_i32(read_size) : -ENODATA;
     LogErrno("<%u> failed to read %s property", -rc, num, prop);
     goto __close_fd;
   }
 
   read_data[read_size - 1] = '\0';
   caps->data = (char *)(read_data);
-  caps->size = (usize)(read_size);
+  caps->size = as_usize(read_size);
 
   rc = 0;
 __close_fd:
   close(fd);
-__setfree_path:
-  setfree(path);
+__free_path:
+  free(path);
   return rc;
 }
 
@@ -219,17 +219,17 @@ entry_store_capabilities(i2c_num num, struct string_view caps)
   if (fd < 0) {
     rc = -errno;
     LogErrno("<%u> failed to open %s property", -rc, num, prop);
-    goto __setfree_path;
+    goto __free_path;
   }
 
-  wrc = write(fd, caps.data, caps.size);
-  if (wrc < 0 || (usize)(wrc) != caps.size) {
+  wrc = write(fd, sv_data(&caps), sv_size(&caps));
+  if (wrc < 0 || as_usize(wrc) != sv_size(&caps)) {
     rc = (wrc < 0) ? -errno : -EIO;
     LogErrno("<%u> failed to write %s property", -rc, num, prop);
     goto __close_fd;
   }
   wrc = write(fd, char2s('\n'), 1);
-  if (wrc < 0 || (usize)(wrc) != 1) {
+  if (wrc < 0 || as_usize(wrc) != 1) {
     rc = (wrc < 0) ? -errno : -EIO;
     LogErrno("<%u> failed to write %s property terminator", -rc, num, prop);
     goto __close_fd;
@@ -238,8 +238,8 @@ entry_store_capabilities(i2c_num num, struct string_view caps)
   rc = 0;
 __close_fd:
   close(fd);
-__setfree_path:
-  setfree(path);
+__free_path:
+  free(path);
   return rc;
 }
 
@@ -285,90 +285,90 @@ cache_fini()
 i32
 cache_load(struct ddcci_dev *dev)
 {
-  i2c_num                  entry_num = ddcci_dev_num(dev);
+  i2c_num                  num = ddcci_dev_num(dev);
   struct ddcci_caps_string caps;
   i32                      rc;
 
   if (!__path)
     return -EPERM;
 
-  rc = entry_check_base_edid_md(entry_num, ddcci_dev_edid_base(dev));
+  rc = entry_check_base_edid_md(num, ddcci_dev_edid_base(dev));
   if (rc < 0) {
     if (rc == -ENOENT)
-      LogD("<%u> no cache entry", entry_num);
+      LogD("<%u> no cache entry", num);
     else
-      LogE("<%u> base edid md check failed", entry_num);
+      LogE("<%u> base edid md check failed", num);
     return rc;
   }
 
-  rc = entry_load_capabilities(entry_num, &caps);
+  rc = entry_load_capabilities(num, &caps);
   if (rc < 0) {
-    LogE("<%u> failed to load capabilities", entry_num);
+    LogE("<%u> failed to load capabilities", num);
     return rc;
   }
 
   rc = ddcci_dev_consume_caps_string(dev, caps);
   if (rc < 0) {
-    LogE("<%u> failed to consume loaded capabilities", entry_num);
+    LogE("<%u> failed to consume loaded capabilities", num);
     free(caps.data);
     return rc;
   }
 
-  LogD("<%u> entry loaded", entry_num);
+  LogD("<%u> entry loaded", num);
   return 0;
 }
 
 i32
 cache_store(struct ddcci_dev *dev)
 {
-  i2c_num  entry_num = ddcci_dev_num(dev);
-  char    *entry_dir;
+  i2c_num  num = ddcci_dev_num(dev);
+  char    *dir;
   i32      rc;
 
   if (!__path)
     return -EPERM;
 
-  entry_dir = entry_dir_path(entry_num);
-  if (!entry_dir)
+  dir = entry_dir_path(num);
+  if (!dir)
     return -ENOMEM;
 
-  if (mkdir(entry_dir, 0775) != 0 && errno != EEXIST) {
+  if (mkdir(dir, 0775) != 0 && errno != EEXIST) {
     rc = -errno;
-    LogErrno("<%u> failed to make entry directory", -rc, entry_num);
-    free(entry_dir);
+    LogErrno("<%u> failed to make entry directory", -rc, num);
+    free(dir);
     return rc;
   }
-  free(entry_dir);
+  free(dir);
 
-  rc = entry_store_base_edid_md(entry_num, ddcci_dev_edid_base(dev));
+  rc = entry_store_base_edid_md(num, ddcci_dev_edid_base(dev));
   if (rc < 0)
     return rc;
 
-  rc = entry_store_capabilities(entry_num, ddcci_dev_caps_string_view(dev));
+  rc = entry_store_capabilities(num, ddcci_dev_caps_string_view(dev));
   if (rc < 0)
     return rc;
 
-  LogD("<%u> entry stored", entry_num);
+  LogD("<%u> entry stored", num);
   return 0;
 }
 
 i32
-cache_purge(i2c_num entry_num)
+cache_purge(i2c_num num)
 {
-  char *entry_dir;
+  char *dir;
 
   if (!__path)
     return -EPERM;
 
-  entry_dir = entry_dir_path(entry_num);
-  if (!entry_dir)
+  dir = entry_dir_path(num);
+  if (!dir)
     return -ENOMEM;
 
-  LogD("<%u> purging entry: %s...", entry_num, entry_dir);
-  nftw(entry_dir, entry_purge_node, 8, FTW_DEPTH | FTW_PHYS);
-  free(entry_dir);
+  LogD("<%u> purging entry: %s...", num, dir);
+  nftw(dir, entry_purge_node, 8, FTW_DEPTH | FTW_PHYS);
+  free(dir);
 
-  LogD("<%u> entry purged", entry_num);
+  LogD("<%u> entry purged", num);
   return 0;
 }
 
@@ -396,14 +396,14 @@ read_all(i32 fd, u8 **pdata)
   if (lseek(fd, seek_cur, SEEK_SET) < 0)
     return -errno;
 
-  data = malloc((usize)(size));
+  data = malloc(as_usize(size));
   if (!data)
     return -ENOMEM;
 
   read_size = 0;
   read_temp = data;
   while (read_size < size) {
-    read_rc = read(fd, read_temp, (usize)(size - read_size));
+    read_rc = read(fd, read_temp, as_usize(size - read_size));
     if (read_rc < 0) {
       if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
         continue;

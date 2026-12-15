@@ -20,7 +20,7 @@ cpu_count()
     return 1;
 
 #ifdef CPU_COUNT
-  count = (usize)(CPU_COUNT(&set));
+  count = as_usize(CPU_COUNT(&set));
 #else
   count = 0;
   for (usize i = 0; i < CPU_SETSIZE; ++i)
@@ -28,40 +28,36 @@ cpu_count()
       ++count;
 #endif
 
-  return count;
+  return count ?: 1;
 }
 
-struct worker_entry {
+struct worker_task {
+  i2c_num          num;
   struct processor proc;
   list_node;
 };
 
 struct worker {
-  struct reporter           *rp;
-  list(struct worker_entry)  batch;
-  pthread_t                  tid;
-  bool                       talive;
-  list_node;
+  struct reporter          *rp;
+  list(struct worker_task)  batch;
+  usize                     n_processed;
+  pthread_t                 tid;
+  bool                      talive;
 };
-
-static void
-worker_dtor(struct worker *w)
-{
-  if (!w)
-    return;
-
-  list_dtor(&w->batch);
-}
 
 static void *
 worker_routine(void *arg)
 {
-  struct worker       *worker = arg;
-  struct worker_entry *entry;
+  struct worker      *worker = arg;
+  struct worker_task *task;
 
-  list_for_each(next, entry, &worker->batch) {
-    processor_exec(&entry->proc);
-    processor_fini(&entry->proc);
+  list_for_each_next(task, &worker->batch) {
+    if (!processor_init(&task->proc, task->num, worker->rp))
+      continue;
+
+    processor_exec(&task->proc);
+    processor_fini(&task->proc);
+    ++worker->n_processed;
   }
 
   return nullptr;
@@ -70,11 +66,11 @@ worker_routine(void *arg)
 static bool
 process()
 {
-  struct i2c_num_array const *nums          = arg__dev_nums();
-  usize                const  n_nums        = array_size(nums);
-  usize                const  n_jobs        = arg__jobs() ?: cpu_count();
-  usize                const  n_workers_max = min(n_nums, n_jobs);
-  usize                       n_active      = 0;
+  struct i2c_num_span const nums          = arg__dev_nums();
+  usize               const n_nums        = span_size(&nums);
+  usize               const n_jobs        = arg__jobs() ?: cpu_count();
+  usize               const n_workers_max = min(n_nums, n_jobs);
+  usize                     n_processed   = 0;
 
   LogD("dev nums count:    %zu", n_nums);
   LogD("jobs count:        %zu", n_jobs);
@@ -84,49 +80,50 @@ process()
     LogD("sync process...");
 
     for (usize i = 0; i < n_nums; ++i) {
-      i2c_num          num = array_at(nums, i);
       struct processor proc;
-
-      if (!processor_init(&proc, num, nullptr))
+      if (!processor_init(&proc, span_at(&nums, i), nullptr))
         continue;
 
-      ++n_active;
       processor_exec(&proc);
       processor_fini(&proc);
+      ++n_processed;
     }
   } else
   if (n_workers_max >= 2) {
-    list(struct worker) worker_list   = list_init(&worker_list);
-    struct worker      *worker        = nullptr;
+    void               *arena         = nullptr;
+    struct worker      *workers       = nullptr;
+    struct worker_task *tasks         = nullptr;
+    usize               n_workers     = 0;
     bool                sync_fallback = false;
+
+    arena = fixed_arena_calloc(
+      fixed_arena_group(struct worker,      { &workers, n_workers_max }),
+      fixed_arena_group(struct worker_task, { &tasks,   n_nums        }));
+    if (!arena)
+      suicide("out of memory");
 
     LogD("async process...");
 
-    for (usize i = 0, w = 0; i < n_nums; ++i) {
-      i2c_num          num = array_at(nums, i);
-      struct processor proc;
+    for (usize i = 0; i < n_nums; ++i) {
+      struct worker *worker = &workers[i % n_workers_max];
 
-      if (!processor_init(&proc, num, nullptr))
-        continue;
-
-      ++n_active;
-      if (w < n_workers_max) {
-        make_alloc_at(&worker,
+      if (i < n_workers_max) {
+        make_at(worker,
           .rp    = reporter_acquire(),
           .batch = list_init(&worker->batch));
-
-        list_insert_prev(&worker_list, worker);
-        ++w;
-      } else {
-        worker = list_entry_next(&worker_list, worker) ?: list_first(&worker_list);
+        ++n_workers;
       }
 
-      proc.rp = worker->rp;
-      list_emplace_prev(&worker->batch, .proc = proc);
+      list_insert_prev(&worker->batch,
+        make_at(&tasks[i],
+          .num = span_at(&nums, i)));
     }
 
-    list_for_each_next(worker, &worker_list) {
-      i32 rc = pthread_create(&worker->tid, nullptr, worker_routine, worker);
+    for (usize w = 0; w < n_workers; ++w) {
+      struct worker *worker = &workers[w];
+      i32            rc;
+
+      rc = pthread_create(&worker->tid, nullptr, worker_routine, worker);
       if (rc != 0) {
         LogErrno("pthread_create failure", rc);
         worker->talive = false;
@@ -139,27 +136,32 @@ process()
 
     if (sync_fallback) {
       LogW("sync fallback process...");
-      list_for_each_next(worker, &worker_list) {
+      for (usize w = 0; w < n_workers; ++w) {
+        struct worker *worker = &workers[w];
+
         if (!worker->talive)
           worker_routine(worker);
       }
     }
 
-    list_for_each_prev(worker, &worker_list) {
-      if (!worker->talive)
-        continue;
+    for (usize w = n_workers; w-- > 0;) {
+      struct worker *worker = &workers[w];
 
-      pthread_join(worker->tid, nullptr);
-      worker->talive = false;
+      if (worker->talive) {
+        pthread_join(worker->tid, nullptr);
+        worker->talive = false;
+      }
+
+      n_processed += worker->n_processed;
     }
 
-    list_dtor_custom(&worker_list, worker_dtor);
+    free(arena);
   }
 
-  if (!n_active && !arg__dev_nums_specified())
+  if (!n_processed && !arg__dev_nums_specified())
     report(nullptr, "no DDC displays found\n");
 
-  return n_active != 0;
+  return n_processed != 0;
 }
 
 i32

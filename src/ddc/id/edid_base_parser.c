@@ -23,17 +23,17 @@ edid_base_parse_manufacturer(struct edid_base const *edid)
 edid_base_product_code
 edid_base_parse_product_code(struct edid_base const *edid)
 {
-  return (u16)(edid->product_code[0] << 0)
-       | (u16)(edid->product_code[1] << 8);
+  return as_u16(edid->product_code[0] << 0)
+       | as_u16(edid->product_code[1] << 8);
 }
 
 edid_base_serial_number
 edid_base_parse_serial_number(struct edid_base const *edid)
 {
-  return (u32)(edid->serial_number[0] <<  0)
-       | (u32)(edid->serial_number[1] <<  8)
-       | (u32)(edid->serial_number[2] << 16)
-       | (u32)(edid->serial_number[3] << 24);
+  return as_u32(edid->serial_number[0] <<  0)
+       | as_u32(edid->serial_number[1] <<  8)
+       | as_u32(edid->serial_number[2] << 16)
+       | as_u32(edid->serial_number[3] << 24);
 }
 
 static always_inline u16

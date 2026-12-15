@@ -67,6 +67,8 @@ ddc_dev_read(struct ddc_dev *dev, ddc_addr addr, u8 sp, u8 wo,
 
   assert(!(wo % EDID_WORD_OFFSET));
 
+  assert(size <= 0xffff);
+
   nmsgs = 0;
   if (dev->type == DDC_TYPE_EDDC) {
     /* specify segment pointer for E-DDC Read
@@ -92,7 +94,7 @@ ddc_dev_read(struct ddc_dev *dev, ddc_addr addr, u8 sp, u8 wo,
     .addr  = I2C_ADDR_UtoL(addr),
     .flags = I2C_M_RD,
     .buf   = data,
-    .len   = (u16)(size));
+    .len   = as_u16(size));
 
   rc = i2c_dev_transfer(ddc_to_i2c(dev), msgs, nmsgs);
   if (rc < 0) {

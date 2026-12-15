@@ -18,6 +18,6 @@ i32
 cache_store(struct ddcci_dev *dev);
 
 i32
-cache_purge(i2c_num dev_num);
+cache_purge(i2c_num num);
 
 #endif // __APP__CACHE_H

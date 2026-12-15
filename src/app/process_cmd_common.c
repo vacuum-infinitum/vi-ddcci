@@ -38,7 +38,8 @@ process_cmd_ensure_caps(struct processor *proc, bool required)
       return true;
     }
 
-    cache_store(dev);
+    if (!arg__force())
+      cache_store(dev);
   }
   return true;
 }
